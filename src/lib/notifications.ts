@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { resolveWhatsAppGatewayUrl } from "@/lib/whatsapp-gateway";
+import { resolveSmtpConfig } from "@/lib/smtp-config";
 
 type NotificationChannel = "SMS" | "WHATSAPP" | "EMAIL";
 
@@ -47,27 +48,23 @@ async function sendWhatsAppText(mobile: string, message: string): Promise<boolea
 }
 
 async function sendEmailMessage(to: string, subject: string, text: string, html?: string): Promise<boolean> {
-    const host = process.env.SMTP_HOST;
-    const port = parseInt(process.env.SMTP_PORT || "587");
-    const user = process.env.SMTP_USER;
-    const pass = process.env.SMTP_PASS;
-    const from = process.env.SMTP_FROM || `"AKITDA" <${user}>`;
+    const smtp = await resolveSmtpConfig();
 
-    if (!host || !user || !pass || !to) {
+    if (!smtp || !to) {
         console.warn("[NotificationService Email] SMTP credentials or recipient missing. Skipped.");
         return false;
     }
 
     try {
         const transporter = nodemailer.createTransport({
-            host,
-            port,
-            secure: port === 465,
-            auth: { user, pass },
+            host: smtp.host,
+            port: smtp.port,
+            secure: smtp.secure,
+            auth: { user: smtp.user, pass: smtp.pass },
         });
 
         await transporter.sendMail({
-            from,
+            from: smtp.from,
             to,
             subject,
             text,

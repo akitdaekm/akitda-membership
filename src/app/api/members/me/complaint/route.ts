@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { cookies } from "next/headers";
 import { jwtVerify } from "jose";
 import nodemailer from "nodemailer";
+import { resolveSmtpConfig } from "@/lib/smtp-config";
 
 export async function POST(request: Request) {
     try {
@@ -40,21 +41,23 @@ export async function POST(request: Request) {
             return NextResponse.json({ message: "Member not found." }, { status: 404 });
         }
 
+        const smtp = await resolveSmtpConfig();
+
         // Configure Nodemailer Transporter
         const transporter = nodemailer.createTransport({
-            host: process.env.SMTP_HOST || "smtp.gmail.com",
-            port: Number(process.env.SMTP_PORT) || 587,
-            secure: process.env.SMTP_SECURE === "true",
+            host: smtp?.host || "smtp.zoho.in",
+            port: smtp?.port || 465,
+            secure: smtp ? smtp.secure : true,
             auth: {
-                user: process.env.SMTP_USER || "dummy@example.com",
-                pass: process.env.SMTP_PASS || "dummy_password",
+                user: smtp?.user || "dummy@example.com",
+                pass: smtp?.pass || "dummy_password",
             },
         });
 
         const targetEmails = ["complaintcellekm@akitda.co.in", "gsekm@akitda.co.in"];
 
         const mailOptions: nodemailer.SendMailOptions = {
-            from: process.env.SMTP_FROM_EMAIL || `"AKITDA Portal" <noreply@akitda.co.in>`,
+            from: smtp?.from || `"AKITDA Support" <support@akitdaekm.com>`,
             replyTo: member.primaryEmail,
             to: targetEmails.join(","),
             subject: `AKITDA Member Complaint: ${subject}`,
@@ -102,7 +105,7 @@ This message was sent from the AKITDA Membership Dashboard.
         }
 
         // Check if real SMTP credentials exist before attempting to send to avoid hard crashes in dev
-        if (process.env.SMTP_USER && process.env.SMTP_PASS) {
+        if (smtp) {
             await transporter.sendMail(mailOptions);
             console.log(`[Complaint API] Email sent to ${targetEmails.join(", ")}`);
         } else {

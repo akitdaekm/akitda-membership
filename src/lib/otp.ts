@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import nodemailer from "nodemailer";
 import { resolveWhatsAppGatewayUrl } from "@/lib/whatsapp-gateway";
+import { resolveSmtpConfig } from "@/lib/smtp-config";
 
 /**
  * Generate a 6-digit random OTP and save to database with 10-minute expiry
@@ -101,23 +102,19 @@ export async function verifyAndClearOtp(identifier: string, inputOtp: string) {
  * Send OTP via Email using Nodemailer
  */
 export async function sendOtpEmail(email: string, otp: string, companyName?: string) {
-    const host = process.env.SMTP_HOST;
-    const port = parseInt(process.env.SMTP_PORT || "587");
-    const user = process.env.SMTP_USER;
-    const pass = process.env.SMTP_PASS;
-    const from = process.env.SMTP_FROM || `"AKITDA" <${user}>`;
+    const smtp = await resolveSmtpConfig();
 
-    if (!host || !user || !pass) {
-        console.warn("[Email OTP Warning] SMTP credentials not set in .env file (SMTP_HOST, SMTP_USER, SMTP_PASS). Email sending skipped.");
-        return { sent: false, reason: "SMTP credentials missing in .env" };
+    if (!smtp) {
+        console.warn("[Email OTP Warning] SMTP credentials not configured. Email sending skipped.");
+        return { sent: false, reason: "SMTP credentials missing" };
     }
 
     try {
         const transporter = nodemailer.createTransport({
-            host,
-            port,
-            secure: port === 465,
-            auth: { user, pass },
+            host: smtp.host,
+            port: smtp.port,
+            secure: smtp.secure,
+            auth: { user: smtp.user, pass: smtp.pass },
         });
 
         const html = `
@@ -135,7 +132,7 @@ export async function sendOtpEmail(email: string, otp: string, companyName?: str
         `;
 
         await transporter.sendMail({
-            from,
+            from: smtp.from,
             to: email,
             subject: `${otp} is your AKITDA Verification Code`,
             html,
