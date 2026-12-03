@@ -16,7 +16,7 @@ export default function PrivacyPolicyPage() {
               Privacy Policy
             </h1>
             <p className="text-slate-400 text-sm mt-1">
-              Last updated: November 23, 2026
+              Last updated: December 3, 2026
             </p>
           </div>
 
@@ -64,6 +64,29 @@ export default function PrivacyPolicyPage() {
                 support@akitdaekm.com
               </a>{" "}
               or calling <span className="text-white font-medium">085470 26604</span>.
+            </p>
+            <p>
+              Please send the request from your registered email address or mobile number, mentioning your
+              Membership ID. We will verify your identity and process the request within 30 days. Some records
+              (such as payment and receipt records) may be retained where required for accounting, audit, or
+              legal compliance.
+            </p>
+          </section>
+
+          <section className="space-y-2 text-slate-300 text-sm md:text-base leading-relaxed">
+            <h2 className="text-xl font-semibold text-white">5. Data Retention</h2>
+            <p>
+              We keep membership information for as long as your membership is active and for a reasonable period
+              afterwards for association records. Uploaded documents (such as GST certificates and photos) are
+              removed on a verified deletion request, unless retention is legally required.
+            </p>
+          </section>
+
+          <section className="space-y-2 text-slate-300 text-sm md:text-base leading-relaxed">
+            <h2 className="text-xl font-semibold text-white">6. Children &amp; Policy Changes</h2>
+            <p>
+              Our apps are intended for business members aged 18 and over. We may update this policy from time to
+              time; the latest version will always be available on this page.
             </p>
           </section>
 
