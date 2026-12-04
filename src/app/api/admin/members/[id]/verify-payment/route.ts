@@ -68,7 +68,7 @@ export async function PUT(
         const { startYear } = getFinancialYear();
         const receiptNumber = await nextReceiptNumber();
 
-        // Update Payment and Member
+        // Update Payment and cancel any older stale PENDING records for this member
         await prisma.payment.update({
             where: { id: payment.id },
             data: {
@@ -77,6 +77,11 @@ export async function PUT(
                 receiptNumber,
                 year: startYear // Store Financial Start Year
             }
+        });
+
+        await prisma.payment.updateMany({
+            where: { memberId: id, status: "PENDING", id: { not: payment.id } },
+            data: { status: "CANCELLED" },
         });
 
         // Generate Membership ID if not present (Format: AKITDA | EKM | 001)
@@ -103,15 +108,18 @@ export async function PUT(
             }
         });
 
-        // Send Notifications
+        // Send Notifications (non-blocking failure so DB verification still succeeds)
         if (currentMember) {
-            const { NotificationService, formatMemberGreeting } = await import("@/lib/notifications");
-            const phone = currentMember.primaryMobile;
-            const email = currentMember.primaryEmail;
-            const name = formatMemberGreeting(currentMember.partners?.[0]?.name, currentMember.companyName);
+            try {
+                const { NotificationService, formatMemberGreeting } = await import("@/lib/notifications");
+                const phone = currentMember.primaryMobile;
+                const email = currentMember.primaryEmail;
+                const name = formatMemberGreeting(currentMember.partners?.[0]?.name, currentMember.companyName);
 
-            // Log the action (Mock)
-            await NotificationService.sendInvoiceNotification(name, phone, email, receiptNumber);
+                await NotificationService.sendInvoiceNotification(name, phone, email, receiptNumber);
+            } catch (notifyErr) {
+                console.error("Post-verification notification error:", notifyErr);
+            }
         }
 
         return NextResponse.json({ message: "Payment verified successfully", receiptNumber, membershipId: newMembershipId });
@@ -121,6 +129,3 @@ export async function PUT(
         return NextResponse.json({ message: "Internal server error" }, { status: 500 });
     }
 }
-
-
-
