@@ -28,7 +28,18 @@ export async function PUT(
         await savePermissionsForAdmin(id, body.permissions);
     }
 
-    const data: { name?: string; password?: string } = {};
+    const data: { name?: string; password?: string; email?: string } = {};
+    if (typeof body.email === "string" && body.email.trim()) {
+        const newEmail = body.email.trim().toLowerCase();
+        if (!/^\S+@\S+\.\S+$/.test(newEmail)) {
+            return NextResponse.json({ message: "Valid email is required." }, { status: 400 });
+        }
+        if (newEmail !== target.email.toLowerCase()) {
+            const dup = await prisma.admin.findFirst({ where: { email: { equals: newEmail, mode: "insensitive" }, id: { not: id } } });
+            if (dup) return NextResponse.json({ message: "An admin with this email already exists." }, { status: 409 });
+            data.email = newEmail;
+        }
+    }
     if (typeof body.name === "string") data.name = body.name.trim();
     if (typeof body.password === "string" && body.password.length > 0) {
         if (body.password.length < 6) {

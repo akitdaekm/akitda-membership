@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { nextReceiptNumber } from "@/lib/receipt-number";
 import { prisma } from "@/lib/prisma";
 import { getAuthedAdmin } from "@/lib/admin-auth";
 import { NotificationService, formatMemberGreeting } from "@/lib/notifications";
@@ -89,6 +90,7 @@ export async function PUT(
                     year: startYear,
                     status: "PAID",
                     transactionId: `EXISTING_PAID_${Date.now()}`,
+                    receiptNumber: await nextReceiptNumber(),
                     paymentDate: new Date(),
                     breakdown: JSON.stringify({ note: "Marked already paid by committee" }),
                 },

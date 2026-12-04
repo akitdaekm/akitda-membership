@@ -155,10 +155,11 @@ export const NotificationService = {
     },
 
     async sendInvoiceNotification(name: string, phone: string, email: string, invoiceNo: string) {
-        const message = `Dear ${name}, Your Tax Invoice (No: ${invoiceNo}) for AKITDA Membership has been generated. Please download it from your dashboard at https://akitdaekm.com/login.`;
+        // Tax invoices are not issued; message the member about receipt & certificate instead.
+        const message = `Dear ${name}, Your payment for AKITDA Membership has been verified (Receipt No: ${invoiceNo}). Your membership is now ACTIVE. You can download your Receipt and Certificate from your dashboard at https://akitdaekm.com/login.`;
         await Promise.all([
             this.send("WHATSAPP", { to: phone, message }),
-            this.send("EMAIL", { to: email, message, subject: "AKITDA Tax Invoice Generated" }),
+            this.send("EMAIL", { to: email, message, subject: "AKITDA Membership Payment Verified" }),
         ]);
     },
 };

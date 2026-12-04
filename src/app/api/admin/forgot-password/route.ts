@@ -1,3 +1,4 @@
+import { NotificationService } from "@/lib/notifications";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -36,21 +37,18 @@ export async function POST(request: Request) {
             },
         });
 
-        // =========================================================================
-        // IMPORTANT NOTE FOR SMS OTP INTEGRATION
-        // =========================================================================
-        // Currently, the OTP is only logged to the server console.
-        // To send this OTP to a mobile device via SMS, you need to integrate
-        // an SMS gateway like Twilio, Fast2SMS, MSG91, or AWS SNS here.
-        //
-        // Example (Fast2SMS):
-        // await fetch('https://www.fast2sms.com/dev/bulkV2', {
-        //     method: 'POST',
-        //     headers: { 'authorization': 'YOUR_API_KEY' },
-        //     body: new URLSearchParams({ route: 'otp', variables_values: otp, numbers: admin.phone || '' })
-        // });
-        // =========================================================================
-
+        // Email the OTP. Super Admin resets are also copied to the association's
+        // support mailbox so the OTP is received even if the login email has no inbox.
+        const fallback = (process.env.ADMIN_RESET_FALLBACK_EMAIL || "support@akitdaekm.com").trim().toLowerCase();
+        const recipients = Array.from(new Set([admin.email.toLowerCase(), fallback]));
+        const text = `Your AKITDA admin password reset OTP for ${admin.email} is ${otp}. It is valid for 10 minutes. If you did not request this, ignore this message.`;
+        await Promise.all(
+            recipients.map((to) =>
+                NotificationService.send("EMAIL", { to, message: text, subject: "AKITDA Admin Password Reset OTP" }).catch((e: unknown) =>
+                    console.error("Reset OTP email failed for", to, e)
+                )
+            )
+        );
         return NextResponse.json({ message: "If the email is registered as a Superadmin, an OTP has been sent." }, { status: 200 });
     } catch (error) {
         console.error("Forgot password error:", error);
