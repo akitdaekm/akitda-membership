@@ -75,7 +75,13 @@ export async function PUT(
 
         const shortStartYear = startYear.toString().slice(-2);
         const shortEndYear = endYear.toString().slice(-2);
-        const receiptNumber = `EKM/${shortStartYear}${shortEndYear}/${String(count + 1).padStart(3, "0")}`;
+        let seq = count + 1;
+        let receiptNumber = `EKM/${shortStartYear}${shortEndYear}/${String(seq).padStart(3, "0")}`;
+        // Receipt numbers may be freed by payment reversals; ensure uniqueness
+        while (await prisma.payment.findUnique({ where: { receiptNumber } })) {
+            seq++;
+            receiptNumber = `EKM/${shortStartYear}${shortEndYear}/${String(seq).padStart(3, "0")}`;
+        }
 
         // Update Payment and Member
         await prisma.payment.update({

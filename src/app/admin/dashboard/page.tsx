@@ -835,7 +835,20 @@ export default function AdminDashboard() {
                                                          </div>
                                                          {member.status === "ACTIVE" && isMounted && (
                                                              <div className="flex flex-col gap-1 mt-1 pt-1 border-t border-slate-800">
-                                                                 {false && (
+                                                                 <Button size="sm" variant="outline" className="h-7 text-[11px] border-red-500/50 text-red-400 hover:bg-red-500/10" onClick={async () => {
+    const reason = prompt("Reverse this payment back to 'Payment Pending'?\nEnter the reason (e.g., Payment was not from this member):");
+    if (reason === null) return;
+    if (!reason.trim()) { alert("A reason is required."); return; }
+    const res = await fetch(`/api/admin/members/${member.id}/reverse-payment`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
+    });
+    if (res.ok) fetchMembers();
+    else alert((await res.json()).message);
+}}>
+    Reverse Payment
+</Button>{false && (
                                                                  <PDFDownloadLink
                                                                      document={
                                                                          <MemberIDCardDocument

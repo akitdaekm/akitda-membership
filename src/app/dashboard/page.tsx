@@ -719,6 +719,7 @@ export default function MemberDashboard() {
                                     <p className="text-blue-200/80 max-w-lg text-sm leading-relaxed">
                                         Your membership application has been approved by the AKITDA Committee. Our committee (President / Secretary / Treasurer) will send your membership/renewal payment link to your registered WhatsApp &amp; Email shortly.
                                     </p>
+                                    
                                 </CardContent>
                             </Card>
                         )}
@@ -843,7 +844,7 @@ export default function MemberDashboard() {
                         </Card>
 
                         {/* Documents Section (Only for ACTIVE members) */}
-                        {member.status === "ACTIVE" && (docSettings.showCertificate || docSettings.showTaxInvoice || docSettings.showReceipt) && (
+                        {member.status === "ACTIVE" && member.payments?.some((pm: any) => pm.status === "PAID") && (docSettings.showCertificate || docSettings.showTaxInvoice || docSettings.showReceipt) && (
                             <div className="space-y-3">
                                 <h3 className="text-xs font-bold text-slate-900 uppercase tracking-widest pl-1">Legal Documents</h3>
 

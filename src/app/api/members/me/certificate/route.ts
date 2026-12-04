@@ -362,7 +362,8 @@ export async function GET(request: Request) {
             return NextResponse.json({ message: "Member not found" }, { status: 404 });
         }
 
-        if (member.status !== "ACTIVE") {
+        const paidCount = await prisma.payment.count({ where: { memberId, status: "PAID" } });
+        if (member.status !== "ACTIVE" || paidCount === 0) {
             return NextResponse.json(
                 { message: "Certificate is available once your membership is Active." },
                 { status: 403 }
