@@ -207,9 +207,10 @@ export const NotificationService = {
         ]);
     },
 
-    async sendApprovalNotification(name: string, phone: string, email?: string, amount?: number, upiId?: string) {
-        const feeLine = amount ? `\nPayable Fee: Rs. ${amount.toLocaleString("en-IN")}${upiId ? ` (UPI ID: ${upiId})` : ""}\n` : "";
-        const message = `Congratulations ${name}!\n\nYour AKITDA membership application has been APPROVED by the Committee.${feeLine}\nPlease follow these steps to activate your membership:\n1. Log in at https://akitdaekm.com/login using OTP.\n2. Scan the QR code / open your UPI app on the dashboard to pay your membership fee.\n3. Update your 12-digit UTR number, Payer Account Name, and upload your Payment Success Screenshot on the dashboard.\n\nOnce verified, you can download your Official Receipt and Membership Certificate.`;
+    async sendApprovalNotification(name: string, phone: string, email?: string, amount?: number, upiId?: string, bankBlock?: string) {
+        const feeLine = amount ? `\nPayable Fee: Rs. ${amount.toLocaleString("en-IN")}${upiId ? `\nUPI ID: ${upiId}` : ""}\n` : "";
+        const bankSection = bankBlock ? `\n${bankBlock}\n` : "";
+        const message = `Congratulations ${name}!\n\nYour AKITDA membership application has been APPROVED by the Committee.${feeLine}${bankSection}\nPlease follow these steps to activate your membership:\n1. Log in at https://akitdaekm.com/login using OTP.\n2. Pay via UPI QR/App or Bank Transfer (NEFT/IMPS/RTGS).\n3. Update your UTR / Bank Reference No., Payer Account Name, and upload your Payment Screenshot on the dashboard.\n\nOnce verified, you can download your Official Receipt and Membership Certificate.`;
         await Promise.all([
             this.send("WHATSAPP", { to: phone, message }),
             email
@@ -229,8 +230,10 @@ export const NotificationService = {
         amount: number;
         upiId: string;
         upiRemark: string;
+        bankBlock?: string;
     }) {
-        const message = `Dear ${opts.name},\n\nGentle reminder from AKITDA Ernakulam: Your membership application is APPROVED.\n\n• Payable Amount: Rs. ${opts.amount.toLocaleString("en-IN")}\n• UPI ID: ${opts.upiId}\n• Reference Note: ${opts.upiRemark}\n\nIf you have not paid yet, or if you have already paid, please log in at https://akitdaekm.com/login using OTP, update your 12-digit UTR number & Payer Account Name, and upload your Payment Screenshot on the dashboard so we can verify and activate your membership.`;
+        const bankSection = opts.bankBlock ? `\n\n${opts.bankBlock}` : "";
+        const message = `Dear ${opts.name},\n\nGentle reminder from AKITDA Ernakulam: Your membership application is APPROVED.\n\n• Payable Amount: Rs. ${opts.amount.toLocaleString("en-IN")}\n• UPI ID: ${opts.upiId}\n• Reference Note: ${opts.upiRemark}${bankSection}\n\nIf you have not paid yet, or if you have already paid via UPI or Bank Transfer, please log in at https://akitdaekm.com/login using OTP, update your UTR / Bank Reference No. & Payer Account Name, and upload your Payment Screenshot on the dashboard so we can verify and activate your membership.`;
         await Promise.all([
             this.send("WHATSAPP", { to: opts.phone, message }),
             opts.email

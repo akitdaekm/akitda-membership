@@ -66,9 +66,11 @@ export default function MemberDashboard() {
         upiId: "8547026604@okbizaxis",
         payeeName: "AKITDA",
         bankName: "State Bank of India (SBI)",
+        branchName: "",
         accountName: "ALL KERALA IT DEALERS ASSOCIATION",
         accountNumber: "",
         ifscCode: "",
+        accountType: "Current Account",
     });
     const [isMounted, setIsMounted] = useState(false);
     const [docSettings, setDocSettings] = useState({
@@ -341,9 +343,9 @@ export default function MemberDashboard() {
 
     async function submitPayment(e: React.FormEvent) {
         e.preventDefault();
-        const cleanUtr = transactionId.replace(/\s+/g, "").trim();
-        if (!/^\d{12}$/.test(cleanUtr)) {
-            alert("Please enter a valid 12-digit numeric UPI UTR / Reference Number.");
+        const cleanUtr = transactionId.replace(/[^A-Za-z0-9]/g, "").toUpperCase().trim();
+        if (!/^[A-Z0-9]{10,24}$/.test(cleanUtr)) {
+            alert("Please enter a valid 12-digit UPI UTR or 10–24 character Bank NEFT/RTGS/IMPS Reference Number.");
             return;
         }
         if (payerName.trim().length < 2) {
@@ -863,11 +865,34 @@ export default function MemberDashboard() {
                                                         <span className="font-mono text-amber-300 text-[11px] select-all">{upiRemarkState}</span>
                                                     </div>
                                                     {paySettings.accountNumber && (
-                                                        <div className="pt-1.5 mt-1.5 border-t border-slate-800 space-y-1">
-                                                            <div className="text-[10px] text-slate-400 uppercase font-semibold">{paySettings.bankName}</div>
-                                                            <div className="text-slate-200 font-mono text-[11px]">A/C: {paySettings.accountNumber}</div>
+                                                        <div className="pt-2 mt-1.5 border-t border-slate-800 space-y-1">
+                                                            <div className="text-[10px] text-blue-300 uppercase font-bold">
+                                                                Bank Transfer ({paySettings.bankName}{paySettings.branchName ? ` — ${paySettings.branchName}` : ""})
+                                                            </div>
+                                                            <div className="text-slate-200 text-[11px]">
+                                                                Name: <span className="font-semibold text-white select-all">{paySettings.accountName}</span>
+                                                            </div>
+                                                            <div className="flex items-center justify-between text-slate-200 font-mono text-[11px]">
+                                                                <span>A/C: <strong className="text-white select-all">{paySettings.accountNumber}</strong></span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => navigator.clipboard?.writeText(paySettings.accountNumber)}
+                                                                    className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 hover:text-white"
+                                                                >
+                                                                    Copy A/C
+                                                                </button>
+                                                            </div>
                                                             {paySettings.ifscCode && (
-                                                                <div className="text-slate-300 font-mono text-[11px]">IFSC: {paySettings.ifscCode}</div>
+                                                                <div className="flex items-center justify-between text-slate-300 font-mono text-[11px]">
+                                                                    <span>IFSC: <strong className="text-amber-300 select-all">{paySettings.ifscCode}</strong></span>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => navigator.clipboard?.writeText(paySettings.ifscCode)}
+                                                                        className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 hover:text-white"
+                                                                    >
+                                                                        Copy IFSC
+                                                                    </button>
+                                                                </div>
                                                             )}
                                                         </div>
                                                     )}
@@ -916,18 +941,17 @@ export default function MemberDashboard() {
                                                     <div className="space-y-1">
                                                         <div className="flex items-center justify-between">
                                                             <Label className="text-xs text-slate-200">
-                                                                12-Digit UPI Transaction ID / UTR <span className="text-red-400">*</span>
+                                                                UPI UTR (12 digits) / Bank NEFT-RTGS Ref No. <span className="text-red-400">*</span>
                                                             </Label>
-                                                            <span className={`text-[10px] font-mono ${transactionId.replace(/\D/g, "").length === 12 ? "text-emerald-400" : "text-slate-400"}`}>
-                                                                {transactionId.replace(/\D/g, "").length}/12 digits
+                                                            <span className={`text-[10px] font-mono ${transactionId.length >= 10 ? "text-emerald-400" : "text-slate-400"}`}>
+                                                                {transactionId.length} chars
                                                             </span>
                                                         </div>
                                                         <Input
                                                             value={transactionId}
-                                                            onChange={(e) => setTransactionId(e.target.value.replace(/\D/g, "").slice(0, 12))}
-                                                            inputMode="numeric"
-                                                            maxLength={12}
-                                                            placeholder="Enter 12-digit UTR / UPI Ref No."
+                                                            onChange={(e) => setTransactionId(e.target.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 24))}
+                                                            maxLength={24}
+                                                            placeholder="12-digit UPI UTR or NEFT/RTGS Ref (e.g. SBIN...)"
                                                             required
                                                             className="bg-slate-950 border-slate-700 text-white font-mono tracking-wider text-xs h-9"
                                                         />

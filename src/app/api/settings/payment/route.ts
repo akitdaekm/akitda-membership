@@ -19,9 +19,9 @@ export async function PUT(request: Request) {
         if (!admin) {
             return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
         }
-        if (admin.role !== "SUPER_ADMIN" && admin.role !== "TREASURER") {
+        if (admin.role !== "SUPER_ADMIN" && admin.role !== "TREASURER" && admin.role !== "SECRETARY" && admin.role !== "PRESIDENT") {
             return NextResponse.json(
-                { message: "Only Super Admin or Treasurer can update payment settings." },
+                { message: "You do not have permission to update payment settings." },
                 { status: 403 }
             );
         }
@@ -37,13 +37,25 @@ export async function PUT(request: Request) {
 
         const settings: PaymentSettings = {
             upiId,
-            payeeName: typeof body.payeeName === "string" && body.payeeName.trim()
-                ? body.payeeName.trim()
-                : DEFAULT_PAYMENT_SETTINGS.payeeName,
-            bankName: typeof body.bankName === "string" ? body.bankName.trim() : DEFAULT_PAYMENT_SETTINGS.bankName,
-            accountName: typeof body.accountName === "string" ? body.accountName.trim() : DEFAULT_PAYMENT_SETTINGS.accountName,
+            payeeName:
+                typeof body.payeeName === "string" && body.payeeName.trim()
+                    ? body.payeeName.trim()
+                    : DEFAULT_PAYMENT_SETTINGS.payeeName,
+            bankName:
+                typeof body.bankName === "string" && body.bankName.trim()
+                    ? body.bankName.trim()
+                    : DEFAULT_PAYMENT_SETTINGS.bankName,
+            branchName: typeof body.branchName === "string" ? body.branchName.trim() : "",
+            accountName:
+                typeof body.accountName === "string" && body.accountName.trim()
+                    ? body.accountName.trim()
+                    : DEFAULT_PAYMENT_SETTINGS.accountName,
             accountNumber: typeof body.accountNumber === "string" ? body.accountNumber.trim() : "",
             ifscCode: typeof body.ifscCode === "string" ? body.ifscCode.trim().toUpperCase() : "",
+            accountType:
+                typeof body.accountType === "string" && body.accountType.trim()
+                    ? body.accountType.trim()
+                    : DEFAULT_PAYMENT_SETTINGS.accountType,
         };
 
         await prisma.setting.upsert({
@@ -52,7 +64,7 @@ export async function PUT(request: Request) {
             create: { key: PAYMENT_SETTINGS_KEY, value: JSON.stringify(settings) },
         });
 
-        return NextResponse.json({ message: "Payment settings saved successfully.", settings });
+        return NextResponse.json({ message: "Payment & bank settings saved successfully.", settings });
     } catch (error) {
         console.error("Failed to update payment settings:", error);
         return NextResponse.json({ message: "Internal server error" }, { status: 500 });

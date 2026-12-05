@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getAuthedAdmin } from "@/lib/admin-auth";
 import { NotificationService, formatMemberGreeting } from "@/lib/notifications";
 import { getFinancialYear } from "@/lib/financial-year";
-import { buildUpiRemark, buildUpiUri, getPaymentSettings } from "@/lib/payment-settings";
+import { buildUpiRemark, buildUpiUri, formatBankDetailsBlock, getPaymentSettings } from "@/lib/payment-settings";
 
 export async function POST(
     request: Request,
@@ -94,7 +94,9 @@ export async function POST(
         });
 
         const recipientName = formatMemberGreeting(member.partners?.[0]?.name, member.companyName);
-        const message = `Dear ${recipientName},\n\nYour AKITDA application is approved! Please complete your ${feeLabel} payment of Rs. ${amount.toFixed(2)}:\n\nUPI ID: ${paySettings.upiId}\nReference Note: ${upiRemark}\nUPI Link: ${upiLink}\n\nIMPORTANT: After completing the payment, please log in at https://akitdaekm.com/login and submit your 12-digit UTR number, Payer Account Name, and Payment Screenshot on your dashboard so our committee can verify and activate your membership.`;
+        const bankBlock = formatBankDetailsBlock(paySettings);
+        const bankSection = bankBlock ? `\n${bankBlock}\n` : "";
+        const message = `Dear ${recipientName},\n\nYour AKITDA application is approved! Please complete your ${feeLabel} payment of Rs. ${amount.toFixed(2)}:\n\nUPI ID: ${paySettings.upiId}\nReference Note: ${upiRemark}\nUPI Link: ${upiLink}\n${bankSection}\nIMPORTANT: After completing the payment, please log in at https://akitdaekm.com/login and submit your UTR / Bank Reference No., Payer Account Name, and Payment Screenshot on your dashboard so our committee can verify and activate your membership.`;
 
         await Promise.all([
             NotificationService.send("WHATSAPP", {

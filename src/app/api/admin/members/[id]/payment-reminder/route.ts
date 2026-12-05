@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthedAdmin } from "@/lib/admin-auth";
 import { NotificationService, formatMemberGreeting } from "@/lib/notifications";
-import { buildUpiRemark, getPaymentSettings } from "@/lib/payment-settings";
+import { buildUpiRemark, formatBankDetailsBlock, getPaymentSettings } from "@/lib/payment-settings";
 
 export async function POST(
     request: Request,
@@ -42,6 +42,7 @@ export async function POST(
 
         const paySettings = await getPaymentSettings();
         const upiRemark = buildUpiRemark(member.primaryMobile, member.companyName);
+        const bankBlock = formatBankDetailsBlock(paySettings);
         const name = formatMemberGreeting(member.partners?.[0]?.name, member.companyName);
 
         await NotificationService.sendPaymentUpdateReminder({
@@ -51,6 +52,7 @@ export async function POST(
             amount,
             upiId: paySettings.upiId,
             upiRemark,
+            bankBlock: bankBlock || undefined,
         });
 
         return NextResponse.json({

@@ -6,18 +6,22 @@ export interface PaymentSettings {
     upiId: string;
     payeeName: string;
     bankName: string;
+    branchName: string;
     accountName: string;
     accountNumber: string;
     ifscCode: string;
+    accountType: string;
 }
 
 export const DEFAULT_PAYMENT_SETTINGS: PaymentSettings = {
     upiId: "8547026604@okbizaxis",
     payeeName: "AKITDA",
     bankName: "State Bank of India (SBI)",
+    branchName: "",
     accountName: "ALL KERALA IT DEALERS ASSOCIATION",
     accountNumber: "",
     ifscCode: "",
+    accountType: "Current Account",
 };
 
 export async function getPaymentSettings(): Promise<PaymentSettings> {
@@ -28,16 +32,46 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
         if (!record?.value) return { ...DEFAULT_PAYMENT_SETTINGS };
         const parsed = JSON.parse(record.value);
         return {
-            upiId: typeof parsed.upiId === "string" && parsed.upiId.trim() ? parsed.upiId.trim() : DEFAULT_PAYMENT_SETTINGS.upiId,
-            payeeName: typeof parsed.payeeName === "string" && parsed.payeeName.trim() ? parsed.payeeName.trim() : DEFAULT_PAYMENT_SETTINGS.payeeName,
-            bankName: typeof parsed.bankName === "string" ? parsed.bankName.trim() : DEFAULT_PAYMENT_SETTINGS.bankName,
-            accountName: typeof parsed.accountName === "string" ? parsed.accountName.trim() : DEFAULT_PAYMENT_SETTINGS.accountName,
+            upiId:
+                typeof parsed.upiId === "string" && parsed.upiId.trim()
+                    ? parsed.upiId.trim()
+                    : DEFAULT_PAYMENT_SETTINGS.upiId,
+            payeeName:
+                typeof parsed.payeeName === "string" && parsed.payeeName.trim()
+                    ? parsed.payeeName.trim()
+                    : DEFAULT_PAYMENT_SETTINGS.payeeName,
+            bankName:
+                typeof parsed.bankName === "string" && parsed.bankName.trim()
+                    ? parsed.bankName.trim()
+                    : DEFAULT_PAYMENT_SETTINGS.bankName,
+            branchName: typeof parsed.branchName === "string" ? parsed.branchName.trim() : "",
+            accountName:
+                typeof parsed.accountName === "string" && parsed.accountName.trim()
+                    ? parsed.accountName.trim()
+                    : DEFAULT_PAYMENT_SETTINGS.accountName,
             accountNumber: typeof parsed.accountNumber === "string" ? parsed.accountNumber.trim() : "",
             ifscCode: typeof parsed.ifscCode === "string" ? parsed.ifscCode.trim().toUpperCase() : "",
+            accountType:
+                typeof parsed.accountType === "string" && parsed.accountType.trim()
+                    ? parsed.accountType.trim()
+                    : DEFAULT_PAYMENT_SETTINGS.accountType,
         };
     } catch {
         return { ...DEFAULT_PAYMENT_SETTINGS };
     }
+}
+
+export function formatBankDetailsBlock(s: PaymentSettings): string {
+    if (!s.accountNumber || !s.ifscCode) return "";
+    const lines = [
+        `🏦 Bank Transfer (NEFT / IMPS / RTGS):`,
+        `• Account Name: ${s.accountName}`,
+        `• Bank: ${s.bankName}${s.branchName ? ` (${s.branchName})` : ""}`,
+        `• Account No: ${s.accountNumber}`,
+        `• IFSC Code: ${s.ifscCode}`,
+        `• Account Type: ${s.accountType || "Current Account"}`,
+    ];
+    return lines.join("\n");
 }
 
 /**

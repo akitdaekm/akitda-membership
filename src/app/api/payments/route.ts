@@ -15,19 +15,27 @@ const ALLOWED_PROOF_TYPES = [
     "application/pdf",
 ];
 
-function isFakeUtr(utr: string, memberMobile?: string | null): string | null {
-    if (!/^\d{12}$/.test(utr)) {
-        return "Please enter a valid 12-digit numeric UPI Transaction ID / UTR.";
+/**
+ * Validates either a 12-digit numeric UPI/IMPS UTR OR a 10–24 char alphanumeric
+ * NEFT/RTGS/Bank Transfer reference number (e.g., SBIN426339XXXXXX).
+ */
+function validateBankOrUpiRef(ref: string, memberMobile?: string | null): string | null {
+    if (!/^[A-Z0-9]{10,24}$/.test(ref)) {
+        return "Please enter a valid 12-digit UPI UTR or 10–24 character Bank NEFT/RTGS/IMPS Reference Number.";
     }
-    if (/^(\d)\1{11}$/.test(utr)) {
-        return "Invalid UTR number. Repeated digits are not a valid bank/UPI reference.";
+    const digitCount = (ref.match(/\d/g) || []).length;
+    if (digitCount < 4) {
+        return "Invalid reference number. UTR / Bank Reference must include transaction digits.";
     }
-    if (utr === "123456789012" || utr === "987654321098" || utr === "012345678901") {
-        return "Invalid UTR number. Please enter the actual 12-digit UTR from your UPI receipt.";
+    if (/^([A-Z0-9])\1{9,}$/.test(ref)) {
+        return "Invalid UTR / Reference number. Repeated characters are not allowed.";
+    }
+    if (ref === "123456789012" || ref === "987654321098" || ref === "012345678901") {
+        return "Invalid UTR number. Please enter the actual UTR / Bank Reference from your receipt.";
     }
     const cleanPhone = (memberMobile || "").replace(/\D/g, "").slice(-10);
-    if (cleanPhone.length === 10 && (utr === `91${cleanPhone}` || utr === `00${cleanPhone}`)) {
-        return "It looks like you entered a phone number instead of the 12-digit UPI UTR / Reference ID.";
+    if (cleanPhone.length === 10 && (ref === cleanPhone || ref === `91${cleanPhone}` || ref === `00${cleanPhone}`)) {
+        return "It looks like you entered your phone number instead of the Bank / UPI UTR Reference ID.";
     }
     return null;
 }
@@ -72,26 +80,29 @@ export async function POST(request: Request) {
         const contentType = request.headers.get("content-type") || "";
         if (!contentType.includes("multipart/form-data")) {
             return NextResponse.json(
-                { message: "Please submit the payment form with UTR, Payer Name, and Payment Screenshot." },
+                { message: "Please submit the payment form with UTR/Ref No., Payer Name, and Payment Screenshot." },
                 { status: 400 }
             );
         }
 
         const formData = await request.formData();
-        const cleanUtr = String(formData.get("transactionId") || "").replace(/\s+/g, "").trim();
+        const cleanUtr = String(formData.get("transactionId") || "")
+            .replace(/[^A-Za-z0-9]/g, "")
+            .toUpperCase()
+            .trim();
         const payerName = String(formData.get("payerName") || "").trim();
         const payerPhone = String(formData.get("payerPhone") || "").trim();
         const confirmedDebit = String(formData.get("confirmedDebit") || "");
         const screenshot = formData.get("screenshot") as File | null;
 
-        const utrError = isFakeUtr(cleanUtr, member.primaryMobile);
+        const utrError = validateBankOrUpiRef(cleanUtr, member.primaryMobile);
         if (utrError) {
             return NextResponse.json({ message: utrError }, { status: 400 });
         }
 
         if (payerName.length < 2) {
             return NextResponse.json(
-                { message: "Please enter the Payer Name (name of the UPI / Bank account holder who made the payment)." },
+                { message: "Please enter the Payer Name (name of the Bank / UPI account holder who sent the payment)." },
                 { status: 400 }
             );
         }
@@ -105,7 +116,7 @@ export async function POST(request: Request) {
 
         if (!screenshot || screenshot.size < 500 || screenshot.name === "undefined") {
             return NextResponse.json(
-                { message: "Please upload the Payment Success Screenshot (JPG, PNG, WEBP, or PDF)." },
+                { message: "Please upload the Payment Success Screenshot / Bank Advice (JPG, PNG, WEBP, or PDF)." },
                 { status: 400 }
             );
         }
@@ -119,7 +130,7 @@ export async function POST(request: Request) {
 
         if (screenshot.type && !ALLOWED_PROOF_TYPES.includes(screenshot.type.toLowerCase())) {
             return NextResponse.json(
-                { message: "Please upload a valid image (JPG, PNG, WEBP) or PDF screenshot." },
+                { message: "Please upload a valid image (JPG, PNG, WEBP) or PDF receipt." },
                 { status: 400 }
             );
         }
@@ -132,7 +143,7 @@ export async function POST(request: Request) {
         });
         if (existingUtr) {
             return NextResponse.json(
-                { message: "This 12-digit UTR / Transaction ID has already been submitted." },
+                { message: "This UTR / Bank Reference ID has already been submitted." },
                 { status: 400 }
             );
         }
@@ -199,7 +210,6 @@ export async function POST(request: Request) {
             data: { status: "PAYMENT_PENDING" },
         });
 
-        // Notify President, Secretary, Treasurer & support@akitdaekm.com with payment details + screenshot
         try {
             const memberGreeting = formatMemberGreeting(member.partners?.[0]?.name, member.companyName);
             await NotificationService.sendCommitteePaymentSubmittedAlert({

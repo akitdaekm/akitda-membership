@@ -124,11 +124,20 @@ export default function AdminDashboard() {
         upiId: "8547026604@okbizaxis",
         payeeName: "AKITDA",
         bankName: "State Bank of India (SBI)",
+        branchName: "",
         accountName: "ALL KERALA IT DEALERS ASSOCIATION",
         accountNumber: "",
         ifscCode: "",
+        accountType: "Current Account",
     });
     const [savingPaySettings, setSavingPaySettings] = useState(false);
+    const [quickShareForm, setQuickShareForm] = useState({
+        name: "",
+        phone: "",
+        email: "",
+        amount: "1416",
+    });
+    const [sendingQuickShare, setSendingQuickShare] = useState(false);
 
     useEffect(() => {
         fetch("/api/settings/documents")
@@ -950,7 +959,10 @@ export default function AdminDashboard() {
                                                                     } catch { /* ignore */ }
                                                                 }
                                                                 const utr = pendingPay?.transactionId || "";
-                                                                const isRealUtr = /^\d{12}$/.test(utr);
+                                                                const isRealUtr =
+                                                                    /^[A-Z0-9]{10,24}$/i.test(utr) &&
+                                                                    !utr.startsWith("PST_LINK_") &&
+                                                                    !utr.startsWith("EXISTING_PAID_");
                                                                 return (
                                                                     <div className="flex flex-col gap-2 w-full min-w-[180px]">
                                                                         <div className="text-xs text-blue-300 bg-blue-950/50 p-2 rounded text-left border border-blue-800/60 space-y-1">
@@ -966,7 +978,7 @@ export default function AdminDashboard() {
                                                                                 </div>
                                                                             ) : (
                                                                                 <div className="text-[11px] font-semibold text-red-400">
-                                                                                    ⚠️ No 12-digit UTR submitted!
+                                                                                    ⚠️ No UTR / Bank Ref submitted!
                                                                                 </div>
                                                                             )}
                                                                             {meta.payerName ? (
@@ -1077,6 +1089,23 @@ export default function AdminDashboard() {
                                                                             Remind: Pay &amp; Screenshot
                                                                         </Button>
                                                                     )}
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                        className="border-teal-600/60 bg-teal-950/30 text-teal-300 hover:bg-teal-800 hover:text-white w-full text-xs"
+                                                                        onClick={async () => {
+                                                                            if (!confirm(`Send official SBI Bank Account & UPI details to ${member.companyName} (${member.primaryMobile} / ${member.primaryEmail}) via WhatsApp & Email?`)) return;
+                                                                            const res = await fetch("/api/admin/share-bank-details", {
+                                                                                method: "POST",
+                                                                                headers: { "Content-Type": "application/json" },
+                                                                                body: JSON.stringify({ memberId: member.id }),
+                                                                            });
+                                                                            const data = await res.json();
+                                                                            alert(data.message || (res.ok ? "Bank details sent!" : "Failed to send bank details."));
+                                                                        }}
+                                                                    >
+                                                                        🏦 Share Bank Details
+                                                                    </Button>
                                                                 </>
                                                             )}
 
@@ -1803,12 +1832,30 @@ export default function AdminDashboard() {
                                                 />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <Label className="text-slate-300 text-xs">IFSC Code (Optional)</Label>
+                                                <Label className="text-slate-300 text-xs">IFSC Code</Label>
                                                 <Input
                                                     value={paySettings.ifscCode}
                                                     onChange={(e) => setPaySettings((p) => ({ ...p, ifscCode: e.target.value.toUpperCase() }))}
                                                     placeholder="SBIN000XXXX"
                                                     className="bg-slate-950 border-slate-800 text-white font-mono text-sm"
+                                                />
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <Label className="text-slate-300 text-xs">Branch Name</Label>
+                                                <Input
+                                                    value={paySettings.branchName || ""}
+                                                    onChange={(e) => setPaySettings((p) => ({ ...p, branchName: e.target.value }))}
+                                                    placeholder="e.g., Ravipuram, Ernakulam"
+                                                    className="bg-slate-950 border-slate-800 text-white text-sm"
+                                                />
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <Label className="text-slate-300 text-xs">Account Type</Label>
+                                                <Input
+                                                    value={paySettings.accountType || "Current Account"}
+                                                    onChange={(e) => setPaySettings((p) => ({ ...p, accountType: e.target.value }))}
+                                                    placeholder="Current Account"
+                                                    className="bg-slate-950 border-slate-800 text-white text-sm"
                                                 />
                                             </div>
                                         </div>
@@ -1832,8 +1879,80 @@ export default function AdminDashboard() {
                                                 }
                                             }}
                                         >
-                                            {savingPaySettings ? "Saving..." : "Save Payment Settings"}
+                                            {savingPaySettings ? "Saving..." : "Save Payment & Bank Settings"}
                                         </Button>
+
+                                        <div className="pt-5 mt-4 border-t border-slate-800 space-y-3">
+                                            <div>
+                                                <h4 className="text-sm font-bold text-teal-400">
+                                                    🏦 Quick Share Bank Details on WhatsApp &amp; Email
+                                                </h4>
+                                                <p className="text-xs text-slate-400">
+                                                    Send AKITDA&apos;s SBI Bank Account &amp; UPI details directly to any member or dealer asking for transfer details.
+                                                </p>
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                                                <Input
+                                                    value={quickShareForm.name}
+                                                    onChange={(e) => setQuickShareForm((f) => ({ ...f, name: e.target.value }))}
+                                                    placeholder="Member / Firm Name"
+                                                    className="bg-slate-950 border-slate-800 text-white text-xs"
+                                                />
+                                                <Input
+                                                    value={quickShareForm.phone}
+                                                    onChange={(e) => setQuickShareForm((f) => ({ ...f, phone: e.target.value }))}
+                                                    placeholder="WhatsApp Mobile (10 digits)"
+                                                    className="bg-slate-950 border-slate-800 text-white font-mono text-xs"
+                                                />
+                                                <Input
+                                                    value={quickShareForm.email}
+                                                    onChange={(e) => setQuickShareForm((f) => ({ ...f, email: e.target.value }))}
+                                                    placeholder="Email Address (Optional)"
+                                                    className="bg-slate-950 border-slate-800 text-white text-xs"
+                                                />
+                                                <Input
+                                                    value={quickShareForm.amount}
+                                                    onChange={(e) => setQuickShareForm((f) => ({ ...f, amount: e.target.value.replace(/[^\d.]/g, "") }))}
+                                                    placeholder="Amount e.g. 1416 or 3776"
+                                                    className="bg-slate-950 border-slate-800 text-white font-mono text-xs"
+                                                />
+                                            </div>
+                                            <Button
+                                                type="button"
+                                                disabled={sendingQuickShare}
+                                                className="bg-teal-600 hover:bg-teal-500 text-white text-xs"
+                                                onClick={async () => {
+                                                    if (!quickShareForm.phone.trim() && !quickShareForm.email.trim()) {
+                                                        alert("Please enter a WhatsApp mobile number or Email address.");
+                                                        return;
+                                                    }
+                                                    setSendingQuickShare(true);
+                                                    try {
+                                                        const res = await fetch("/api/admin/share-bank-details", {
+                                                            method: "POST",
+                                                            headers: { "Content-Type": "application/json" },
+                                                            body: JSON.stringify({
+                                                                name: quickShareForm.name.trim() || "Member",
+                                                                phone: quickShareForm.phone.trim(),
+                                                                email: quickShareForm.email.trim(),
+                                                                amount: quickShareForm.amount ? Number(quickShareForm.amount) : undefined,
+                                                            }),
+                                                        });
+                                                        const data = await res.json();
+                                                        alert(data.message || (res.ok ? "Sent!" : "Failed to send."));
+                                                        if (res.ok) {
+                                                            setQuickShareForm({ name: "", phone: "", email: "", amount: "1416" });
+                                                        }
+                                                    } catch {
+                                                        alert("Failed to send bank details.");
+                                                    } finally {
+                                                        setSendingQuickShare(false);
+                                                    }
+                                                }}
+                                            >
+                                                {sendingQuickShare ? "Sending..." : "Send Bank Details on WhatsApp & Email"}
+                                            </Button>
+                                        </div>
                                     </CardContent>
                                 </Card>
 
