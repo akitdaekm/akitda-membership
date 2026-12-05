@@ -5,7 +5,6 @@ import { getAuthedAdmin } from "@/lib/admin-auth";
 import { NotificationService, formatMemberGreeting } from "@/lib/notifications";
 import { getFinancialYear } from "@/lib/financial-year";
 import { generateNextMembershipId } from "@/lib/membership-id";
-import { formatBankDetailsBlock, getPaymentSettings } from "@/lib/payment-settings";
 
 export async function PUT(
     request: Request,
@@ -139,39 +138,18 @@ export async function PUT(
             approvalCount >= 2 &&
             (currentMember.status === "PENDING" || currentMember.status === "PROFILE_PENDING")
         ) {
-            // Auto-approve when 2 of 3 committee members have approved
+            // Auto-approve when 2 of 3 committee members have approved.
+            // NOTE: Do NOT auto-send any payment amount message here, because PST must
+            // explicitly choose either "Existing Paid (Activate)" OR "Send Payment Link"
+            // (selecting Rs. 1,416 for Existing Renewal vs Rs. 3,776 for New Member).
             data.status = "APPROVED";
         }
-
-        const wasAlreadyApprovedOrActive =
-            currentMember.status === "APPROVED" ||
-            currentMember.status === "PAYMENT_PENDING" ||
-            currentMember.status === "ACTIVE";
 
         const member = await prisma.member.update({
             where: { id },
             data,
             include: { partners: { orderBy: { id: "asc" }, take: 1 } },
         });
-
-        // Send Approval Notification (WhatsApp & Email) with payment + screenshot instructions when newly approved
-        if (member.status === "APPROVED" && !wasAlreadyApprovedOrActive) {
-            try {
-                const paySettings = await getPaymentSettings();
-                const amount = member.memberType === "NEW" ? 3776 : 1416;
-                const bankBlock = formatBankDetailsBlock(paySettings);
-                await NotificationService.sendApprovalNotification(
-                    formatMemberGreeting(member.partners?.[0]?.name, member.companyName),
-                    member.primaryMobile,
-                    member.primaryEmail,
-                    amount,
-                    paySettings.upiId,
-                    bankBlock || undefined
-                );
-            } catch (notifyErr) {
-                console.warn("Approval notification failed:", notifyErr);
-            }
-        }
 
         return NextResponse.json({ member });
     } catch (error) {

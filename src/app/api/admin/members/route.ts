@@ -15,7 +15,7 @@ export async function GET(request: Request) {
         const rows = await prisma.member.findMany({
             orderBy: { joinedAt: "desc" },
             include: {
-                payments: true,
+                payments: { orderBy: { createdAt: "desc" } },
                 partners: true
             }
         });

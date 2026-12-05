@@ -32,13 +32,13 @@ export async function POST(
 
         if (approvalCount < 2) {
             return NextResponse.json(
-                { message: "At least 2 Committee approvals (President, Secretary, Treasurer) are required before sending a payment link." },
+                { message: "At least 2 Committee approvals (President, Secretary, Treasurer) are required before sending payment details." },
                 { status: 400 }
             );
         }
 
         const body = await request.json();
-        const feeType: "NEW" | "RENEWAL" | "CUSTOM" = body.feeType || "NEW";
+        const feeType: "NEW" | "RENEWAL" | "CUSTOM" = body.feeType || "RENEWAL";
         const amount = Number(body.amount);
         const customLink = typeof body.paymentLink === "string" ? body.paymentLink.trim() : "";
 
@@ -72,9 +72,9 @@ export async function POST(
             data: { status: "CANCELLED" },
         });
 
-        // Record the requested amount as AWAITING_PAYMENT (NOT PENDING!), so the
-        // Admin Panel does NOT show "Verify Payment" until the member actually pays
-        // and uploads their 12-digit UTR, Payer Name, and Payment Screenshot.
+        // Store the PST-assigned fee as AWAITING_PAYMENT so the Member Dashboard unlocks
+        // payment for this exact amount, while keeping Admin "Verify Payment" hidden
+        // until the member actually submits UTR + Payer Name + Screenshot.
         await prisma.payment.create({
             data: {
                 memberId: id,
@@ -96,7 +96,20 @@ export async function POST(
         const recipientName = formatMemberGreeting(member.partners?.[0]?.name, member.companyName);
         const bankBlock = formatBankDetailsBlock(paySettings);
         const bankSection = bankBlock ? `\n${bankBlock}\n` : "";
-        const message = `Dear ${recipientName},\n\nYour AKITDA application is approved! Please complete your ${feeLabel} payment of Rs. ${amount.toFixed(2)}:\n\nUPI ID: ${paySettings.upiId}\nReference Note: ${upiRemark}\nUPI Link: ${upiLink}\n${bankSection}\nIMPORTANT: After completing the payment, please log in at https://akitdaekm.com/login and submit your UTR / Bank Reference No., Payer Account Name, and Payment Screenshot on your dashboard so our committee can verify and activate your membership.`;
+
+        const message =
+            `Congratulations ${recipientName}!\n\n` +
+            `Your AKITDA membership application has been APPROVED by the Committee.\n` +
+            `Payable Fee: Rs. ${amount.toLocaleString("en-IN")} (${feeLabel})\n` +
+            `UPI ID: ${paySettings.upiId}\n` +
+            `Reference Note: ${upiRemark}\n` +
+            `UPI Link: ${upiLink}\n` +
+            `${bankSection}\n` +
+            `Please follow these steps to activate your membership:\n` +
+            `1. Log in at https://akitdaekm.com/login using OTP.\n` +
+            `2. Pay Rs. ${amount.toLocaleString("en-IN")} via UPI QR/App or Bank Transfer (NEFT/IMPS/RTGS).\n` +
+            `3. Update your UTR / Bank Reference No., Payer Account Name, and upload your Payment Screenshot on the dashboard.\n\n` +
+            `Once verified by the Committee, your membership will be activated and you can download your Official Receipt and Membership Certificate.`;
 
         await Promise.all([
             NotificationService.send("WHATSAPP", {
@@ -105,13 +118,13 @@ export async function POST(
             }),
             NotificationService.send("EMAIL", {
                 to: member.primaryEmail,
-                subject: `AKITDA Payment Request - Rs. ${amount.toFixed(2)}`,
+                subject: `AKITDA Application Approved - Payable Fee Rs. ${amount.toLocaleString("en-IN")}`,
                 message,
             }),
         ]);
 
         return NextResponse.json({
-            message: `Payment instructions for Rs. ${amount.toFixed(2)} sent to WhatsApp & Email.`,
+            message: `Approval & payment message for Rs. ${amount.toLocaleString("en-IN")} sent to WhatsApp & Email.`,
         });
     } catch (error) {
         console.error("Send payment link error:", error);

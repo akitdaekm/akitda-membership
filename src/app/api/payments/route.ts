@@ -149,16 +149,18 @@ export async function POST(request: Request) {
         }
 
         const awaitingRequest = await prisma.payment.findFirst({
-            where: { memberId, status: "AWAITING_PAYMENT" },
+            where: { memberId, status: { in: ["AWAITING_PAYMENT", "DECLINED"] }, amount: { gt: 0 } },
             orderBy: { createdAt: "desc" },
         });
 
-        const payableAmount =
-            awaitingRequest && awaitingRequest.amount > 0
-                ? awaitingRequest.amount
-                : member.memberType === "NEW"
-                ? 3776
-                : 1416;
+        if (!awaitingRequest) {
+            return NextResponse.json(
+                { message: "Our committee is confirming your fee category. Please submit payment once you receive your fee message." },
+                { status: 400 }
+            );
+        }
+
+        const payableAmount = awaitingRequest.amount;
 
         const screenshotBuffer = Buffer.from(await screenshot.arrayBuffer());
         const screenshotUrl = await saveUploadedFile(

@@ -1058,56 +1058,88 @@ export default function AdminDashboard() {
                                                                 </Button>
                                                             )}
 
-                                                            {(member.status === "APPROVED" || member.status === "PAYMENT_PENDING") && (
-                                                                <>
-                                                                    <Button
-                                                                        size="sm"
-                                                                        variant="outline"
-                                                                        className="border-blue-600/60 bg-blue-950/30 text-blue-300 hover:bg-blue-800 hover:text-white w-full text-xs"
-                                                                        onClick={() => {
-                                                                            const defaultType = member.memberType === "EXISTING" ? "RENEWAL" : "NEW";
-                                                                            setPaymentLinkMember(member);
-                                                                            setPaymentFeeType(defaultType);
-                                                                            setPaymentAmount(defaultType === "RENEWAL" ? "1416" : "3776");
-                                                                            setCustomPaymentUrl("");
-                                                                        }}
-                                                                    >
-                                                                        Send Payment Link
-                                                                    </Button>
-                                                                    {member.status === "APPROVED" && (
+                                                            {(member.status === "APPROVED" || member.status === "PAYMENT_PENDING") && (() => {
+                                                                const assignedFee = member.payments?.find(
+                                                                    (p: any) => (p.status === "AWAITING_PAYMENT" || p.status === "DECLINED") && Number(p.amount) > 0
+                                                                );
+                                                                return (
+                                                                    <>
+                                                                        {member.status === "APPROVED" && (
+                                                                            assignedFee ? (
+                                                                                <div className="w-full text-[11px] font-semibold text-emerald-300 bg-emerald-950/40 border border-emerald-700/50 rounded px-2 py-1 text-center">
+                                                                                    ✅ Fee Sent: ₹{Number(assignedFee.amount).toLocaleString("en-IN")}
+                                                                                </div>
+                                                                            ) : (
+                                                                                <div className="w-full text-[11px] font-semibold text-amber-300 bg-amber-950/40 border border-amber-700/50 rounded px-2 py-1 text-center">
+                                                                                    ⏳ Select Fee to Send Msg
+                                                                                </div>
+                                                                            )
+                                                                        )}
                                                                         <Button
                                                                             size="sm"
                                                                             variant="outline"
-                                                                            className="border-indigo-600/60 bg-indigo-950/30 text-indigo-300 hover:bg-indigo-800 hover:text-white w-full text-xs"
-                                                                            onClick={async () => {
-                                                                                if (!confirm(`Send WhatsApp & Email reminder to ${member.companyName} asking them to update payment details & upload screenshot on their dashboard?`)) return;
-                                                                                const res = await fetch(`/api/admin/members/${member.id}/payment-reminder`, { method: "POST" });
-                                                                                const data = await res.json();
-                                                                                alert(data.message || (res.ok ? "Reminder sent!" : "Failed to send reminder."));
+                                                                            className="border-blue-600/60 bg-blue-950/40 text-blue-200 hover:bg-blue-700 hover:text-white w-full text-xs font-semibold"
+                                                                            onClick={() => {
+                                                                                const existingAmt = assignedFee ? Number(assignedFee.amount) : null;
+                                                                                const defaultType =
+                                                                                    existingAmt === 1416
+                                                                                        ? "RENEWAL"
+                                                                                        : existingAmt === 3776
+                                                                                        ? "NEW"
+                                                                                        : member.memberType === "EXISTING"
+                                                                                        ? "RENEWAL"
+                                                                                        : "RENEWAL";
+                                                                                setPaymentLinkMember(member);
+                                                                                setPaymentFeeType(defaultType);
+                                                                                setPaymentAmount(
+                                                                                    existingAmt
+                                                                                        ? String(existingAmt)
+                                                                                        : defaultType === "RENEWAL"
+                                                                                        ? "1416"
+                                                                                        : "3776"
+                                                                                );
+                                                                                setCustomPaymentUrl("");
                                                                             }}
                                                                         >
-                                                                            Remind: Pay &amp; Screenshot
+                                                                            {assignedFee ? `Change / Resend Fee (₹${assignedFee.amount})` : "💳 Set Fee & Send Msg"}
                                                                         </Button>
-                                                                    )}
-                                                                    <Button
-                                                                        size="sm"
-                                                                        variant="outline"
-                                                                        className="border-teal-600/60 bg-teal-950/30 text-teal-300 hover:bg-teal-800 hover:text-white w-full text-xs"
-                                                                        onClick={async () => {
-                                                                            if (!confirm(`Send official SBI Bank Account & UPI details to ${member.companyName} (${member.primaryMobile} / ${member.primaryEmail}) via WhatsApp & Email?`)) return;
-                                                                            const res = await fetch("/api/admin/share-bank-details", {
-                                                                                method: "POST",
-                                                                                headers: { "Content-Type": "application/json" },
-                                                                                body: JSON.stringify({ memberId: member.id }),
-                                                                            });
-                                                                            const data = await res.json();
-                                                                            alert(data.message || (res.ok ? "Bank details sent!" : "Failed to send bank details."));
-                                                                        }}
-                                                                    >
-                                                                        🏦 Share Bank Details
-                                                                    </Button>
-                                                                </>
-                                                            )}
+                                                                        {member.status === "APPROVED" && assignedFee && (
+                                                                            <Button
+                                                                                size="sm"
+                                                                                variant="outline"
+                                                                                className="border-indigo-600/60 bg-indigo-950/30 text-indigo-300 hover:bg-indigo-800 hover:text-white w-full text-xs"
+                                                                                onClick={async () => {
+                                                                                    if (!confirm(`Send WhatsApp & Email reminder (₹${assignedFee.amount}) to ${member.companyName} asking them to update payment details & upload screenshot?`)) return;
+                                                                                    const res = await fetch(`/api/admin/members/${member.id}/payment-reminder`, { method: "POST" });
+                                                                                    const data = await res.json();
+                                                                                    alert(data.message || (res.ok ? "Reminder sent!" : "Failed to send reminder."));
+                                                                                }}
+                                                                            >
+                                                                                Remind: Pay &amp; Screenshot
+                                                                            </Button>
+                                                                        )}
+                                                                        {(assignedFee || member.status === "PAYMENT_PENDING") && (
+                                                                            <Button
+                                                                                size="sm"
+                                                                                variant="outline"
+                                                                                className="border-teal-600/60 bg-teal-950/30 text-teal-300 hover:bg-teal-800 hover:text-white w-full text-xs"
+                                                                                onClick={async () => {
+                                                                                    if (!confirm(`Send official SBI Bank Account & UPI details to ${member.companyName} (${member.primaryMobile} / ${member.primaryEmail}) via WhatsApp & Email?`)) return;
+                                                                                    const res = await fetch("/api/admin/share-bank-details", {
+                                                                                        method: "POST",
+                                                                                        headers: { "Content-Type": "application/json" },
+                                                                                        body: JSON.stringify({ memberId: member.id }),
+                                                                                    });
+                                                                                    const data = await res.json();
+                                                                                    alert(data.message || (res.ok ? "Bank details sent!" : "Failed to send bank details."));
+                                                                                }}
+                                                                            >
+                                                                                🏦 Share Bank Details
+                                                                            </Button>
+                                                                        )}
+                                                                    </>
+                                                                );
+                                                            })()}
 
                                                             {member.status !== "ACTIVE" && member.status !== "REJECTED" && (
                                                                 <Button
@@ -2091,9 +2123,9 @@ export default function AdminDashboard() {
             <Dialog open={!!paymentLinkMember} onOpenChange={(open) => !open && setPaymentLinkMember(null)}>
                 <DialogContent className="bg-slate-900 border-slate-800 text-slate-100 max-w-md">
                     <DialogHeader>
-                        <DialogTitle className="text-white">Send Payment Link (WhatsApp &amp; Email)</DialogTitle>
+                        <DialogTitle className="text-white">Set Payable Fee &amp; Send Approval Message</DialogTitle>
                         <p className="text-sm text-slate-400">
-                            Send a membership or renewal payment request to <strong>{paymentLinkMember?.companyName}</strong>.
+                            Choose whether <strong>{paymentLinkMember?.companyName}</strong> is an <strong>Existing Member (₹1,416)</strong> or <strong>New Member (₹3,776)</strong>. Only after clicking Send will the member receive their fee, UPI, and SBI Bank details.
                         </p>
                     </DialogHeader>
                     <form

@@ -20,7 +20,7 @@ export async function POST(
             where: { id },
             include: {
                 partners: { orderBy: { id: "asc" }, take: 1 },
-                payments: { orderBy: { createdAt: "desc" }, take: 3 },
+                payments: { orderBy: { createdAt: "desc" }, take: 5 },
             },
         });
 
@@ -32,13 +32,18 @@ export async function POST(
             return NextResponse.json({ message: "Member is already Active." }, { status: 400 });
         }
 
-        const awaiting = member.payments?.find((p) => p.status === "AWAITING_PAYMENT");
-        const amount =
-            awaiting && awaiting.amount > 0
-                ? awaiting.amount
-                : member.memberType === "NEW"
-                ? 3776
-                : 1416;
+        const assigned = member.payments?.find(
+            (p) => (p.status === "AWAITING_PAYMENT" || p.status === "DECLINED") && p.amount > 0
+        );
+        if (!assigned) {
+            return NextResponse.json(
+                {
+                    message:
+                        "Please click 'Set Fee & Send Payment Msg' first to choose New (₹3,776) or Renewal (₹1,416) for this member.",
+                },
+                { status: 400 }
+            );
+        }
 
         const paySettings = await getPaymentSettings();
         const upiRemark = buildUpiRemark(member.primaryMobile, member.companyName);
@@ -49,14 +54,14 @@ export async function POST(
             name,
             phone: member.primaryMobile,
             email: member.primaryEmail,
-            amount,
+            amount: assigned.amount,
             upiId: paySettings.upiId,
             upiRemark,
             bankBlock: bankBlock || undefined,
         });
 
         return NextResponse.json({
-            message: `Payment & screenshot reminder sent to ${member.companyName} (${member.primaryMobile}).`,
+            message: `Payment & screenshot reminder (₹${assigned.amount.toLocaleString("en-IN")}) sent to ${member.companyName}.`,
         });
     } catch (error) {
         console.error("Payment reminder error:", error);

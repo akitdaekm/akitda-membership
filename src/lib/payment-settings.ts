@@ -19,8 +19,8 @@ export const DEFAULT_PAYMENT_SETTINGS: PaymentSettings = {
     bankName: "State Bank of India (SBI)",
     branchName: "",
     accountName: "ALL KERALA IT DEALERS ASSOCIATION",
-    accountNumber: "",
-    ifscCode: "",
+    accountNumber: "67000776042",
+    ifscCode: "SBIN0070658",
     accountType: "Current Account",
 };
 

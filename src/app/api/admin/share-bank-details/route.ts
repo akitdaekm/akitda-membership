@@ -36,22 +36,28 @@ export async function POST(request: Request) {
                 where: { id: memberId },
                 include: {
                     partners: { orderBy: { id: "asc" }, take: 1 },
-                    payments: { orderBy: { createdAt: "desc" }, take: 3 },
+                    payments: { orderBy: { createdAt: "desc" }, take: 5 },
                 },
             });
             if (!member) {
                 return NextResponse.json({ message: "Member not found" }, { status: 404 });
             }
+            const assigned = member.payments?.find(
+                (p) => (p.status === "AWAITING_PAYMENT" || p.status === "DECLINED" || p.status === "PENDING") && p.amount > 0
+            );
+            if (!assigned) {
+                return NextResponse.json(
+                    {
+                        message:
+                            "Please click 'Set Fee & Send Payment Msg' first to select New (₹3,776) or Renewal (₹1,416) for this member.",
+                    },
+                    { status: 400 }
+                );
+            }
             recipientName = formatMemberGreeting(member.partners?.[0]?.name, member.companyName);
             phone = member.primaryMobile;
             email = member.primaryEmail;
-            const awaiting = member.payments?.find((p) => p.status === "AWAITING_PAYMENT");
-            amount =
-                awaiting && awaiting.amount > 0
-                    ? awaiting.amount
-                    : member.memberType === "NEW"
-                    ? 3776
-                    : 1416;
+            amount = assigned.amount;
             remark = buildUpiRemark(member.primaryMobile, member.companyName);
         } else {
             remark = buildUpiRemark(phone, recipientName);
