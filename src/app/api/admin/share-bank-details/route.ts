@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
+import QRCode from "qrcode";
 import { prisma } from "@/lib/prisma";
 import { getAuthedAdmin } from "@/lib/admin-auth";
 import { NotificationService, formatMemberGreeting } from "@/lib/notifications";
-import { buildUpiRemark, formatBankDetailsBlock, getPaymentSettings } from "@/lib/payment-settings";
+import { buildUpiRemark, buildUpiUri, formatBankDetailsBlock, getPaymentSettings } from "@/lib/payment-settings";
 
 export async function POST(request: Request) {
     try {
@@ -31,6 +32,12 @@ export async function POST(request: Request) {
         let amount: number | undefined = body.amount ? Number(body.amount) : undefined;
         let remark = "";
 
+        const appBase =
+            process.env.APP_URL && !process.env.APP_URL.includes("localhost")
+                ? process.env.APP_URL.replace(/\/$/, "")
+                : "https://akitdaekm.com";
+        let directPayUrl = `${appBase}/login`;
+
         if (memberId) {
             const member = await prisma.member.findUnique({
                 where: { id: memberId },
@@ -49,7 +56,7 @@ export async function POST(request: Request) {
                 return NextResponse.json(
                     {
                         message:
-                            "Please click 'Set Fee & Send Payment Msg' first to select New (₹3,776) or Renewal (₹1,416) for this member.",
+                            "Please click 'Set Fee & Send Msg' first to select New (₹3,776) or Renewal (₹1,416) for this member.",
                     },
                     { status: 400 }
                 );
@@ -59,6 +66,7 @@ export async function POST(request: Request) {
             email = member.primaryEmail;
             amount = assigned.amount;
             remark = buildUpiRemark(member.primaryMobile, member.companyName);
+            directPayUrl = `${appBase}/pay/${memberId}?open=1`;
         } else {
             remark = buildUpiRemark(phone, recipientName);
         }
@@ -74,32 +82,60 @@ export async function POST(request: Request) {
         const bankBlock = formatBankDetailsBlock(paySettings);
         const amountLine =
             amount && !isNaN(amount) && amount > 0
-                ? `\n💰 Payable Amount: Rs. ${amount.toLocaleString("en-IN")}\n`
+                ? `\n💰 *Payable Amount:* Rs. ${amount.toLocaleString("en-IN")}\n`
                 : "\n";
+
+        let qrBuffer: Buffer | undefined;
+        let qrBase64: string | undefined;
+        if (amount && !isNaN(amount) && amount > 0) {
+            const upiUri = buildUpiUri({
+                upiId: paySettings.upiId,
+                payeeName: paySettings.payeeName,
+                amount,
+                remark,
+            });
+            const buf = await QRCode.toBuffer(upiUri, { width: 420, margin: 2 });
+            qrBuffer = buf;
+            qrBase64 = buf.toString("base64");
+        }
 
         const message =
             `Dear ${recipientName},\n\n` +
-            `Here are the official AKITDA Ernakulam Bank Transfer & UPI details for membership payment:${amountLine}\n` +
+            `Here are the official AKITDA Ernakulam Bank Transfer & UPI details:${amountLine}\n` +
             `${bankBlock}\n\n` +
-            `📱 UPI Payment Option:\n` +
-            `• UPI ID: ${paySettings.upiId}\n` +
-            `• Reference / Remarks: ${remark}\n\n` +
-            `IMPORTANT: After completing the Bank Transfer (NEFT/IMPS/RTGS) or UPI payment, please log in at https://akitdaekm.com/login and submit your UTR / Reference Number, Payer Account Name, and Payment Screenshot on your dashboard for verification.`;
+            `📱 *UPI ID:* ${paySettings.upiId}\n` +
+            `📝 *Reference:* ${remark}\n\n` +
+            `👉 *Pay Directly / Upload Payment Screenshot:*\n${directPayUrl}`;
 
         const tasks: Promise<boolean>[] = [];
         const sentChannels: string[] = [];
 
         if (cleanDigits.length >= 10) {
             sentChannels.push(`WhatsApp (${phone})`);
-            tasks.push(NotificationService.send("WHATSAPP", { to: phone, message }));
+            tasks.push(
+                NotificationService.send("WHATSAPP", {
+                    to: phone,
+                    message,
+                    imageBase64: qrBase64,
+                })
+            );
         }
         if (email && email.includes("@")) {
             sentChannels.push(`Email (${email})`);
             tasks.push(
                 NotificationService.send("EMAIL", {
                     to: email,
-                    subject: "AKITDA Ernakulam - Official Bank Account & UPI Details",
-                    message,
+                    subject: "AKITDA Ernakulam - Official Bank Account, UPI & QR Details",
+                    message: message.replace(/\*/g, ""),
+                    attachments: qrBuffer
+                        ? [
+                              {
+                                  filename: `AKITDA_Payment_QR.png`,
+                                  content: qrBuffer,
+                                  contentType: "image/png",
+                              },
+                          ]
+                        : undefined,
                 })
             );
         }
@@ -107,7 +143,7 @@ export async function POST(request: Request) {
         await Promise.all(tasks);
 
         return NextResponse.json({
-            message: `Bank & UPI details sent via ${sentChannels.join(" & ")}.`,
+            message: `Bank details & QR sent via ${sentChannels.join(" & ")}.`,
         });
     } catch (error) {
         console.error("Share bank details error:", error);

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import QRCode from "qrcode";
 import { prisma } from "@/lib/prisma";
 import { getAuthedAdmin } from "@/lib/admin-auth";
 import { NotificationService, formatMemberGreeting } from "@/lib/notifications";
@@ -49,13 +50,14 @@ export async function POST(
         const paySettings = await getPaymentSettings();
         const upiRemark = buildUpiRemark(member.primaryMobile, member.companyName);
         const upiLink =
-            customLink ||
-            buildUpiUri({
-                upiId: paySettings.upiId,
-                payeeName: paySettings.payeeName,
-                amount,
-                remark: upiRemark,
-            });
+            customLink && customLink.startsWith("upi://")
+                ? customLink
+                : buildUpiUri({
+                      upiId: paySettings.upiId,
+                      payeeName: paySettings.payeeName,
+                      amount,
+                      remark: upiRemark,
+                  });
 
         const feeLabel =
             feeType === "NEW"
@@ -66,15 +68,11 @@ export async function POST(
 
         const { startYear } = getFinancialYear();
 
-        // Cancel previous unsubmitted payment link placeholders
         await prisma.payment.updateMany({
             where: { memberId: id, status: "AWAITING_PAYMENT" },
             data: { status: "CANCELLED" },
         });
 
-        // Store the PST-assigned fee as AWAITING_PAYMENT so the Member Dashboard unlocks
-        // payment for this exact amount, while keeping Admin "Verify Payment" hidden
-        // until the member actually submits UTR + Payer Name + Screenshot.
         await prisma.payment.create({
             data: {
                 memberId: id,
@@ -93,6 +91,18 @@ export async function POST(
             },
         });
 
+        const appBase =
+            process.env.APP_URL && !process.env.APP_URL.includes("localhost")
+                ? process.env.APP_URL.replace(/\/$/, "")
+                : "https://akitdaekm.com";
+        const directPayUrl =
+            customLink && customLink.startsWith("http")
+                ? customLink
+                : `${appBase}/pay/${id}?open=1`;
+
+        const qrBuffer = await QRCode.toBuffer(upiLink, { width: 420, margin: 2 });
+        const qrBase64 = qrBuffer.toString("base64");
+
         const recipientName = formatMemberGreeting(member.partners?.[0]?.name, member.companyName);
         const bankBlock = formatBankDetailsBlock(paySettings);
         const bankSection = bankBlock ? `\n${bankBlock}\n` : "";
@@ -100,31 +110,73 @@ export async function POST(
         const message =
             `Congratulations ${recipientName}!\n\n` +
             `Your AKITDA membership application has been APPROVED by the Committee.\n` +
-            `Payable Fee: Rs. ${amount.toLocaleString("en-IN")} (${feeLabel})\n` +
-            `UPI ID: ${paySettings.upiId}\n` +
-            `Reference Note: ${upiRemark}\n` +
-            `UPI Link: ${upiLink}\n` +
+            `💰 *Payable Fee:* Rs. ${amount.toLocaleString("en-IN")} (${feeLabel})\n\n` +
+            `👉 *Tap Here to Pay Directly & Upload Screenshot:*\n` +
+            `${directPayUrl}\n\n` +
+            `📱 *UPI ID:* ${paySettings.upiId}\n` +
+            `📝 *Reference:* ${upiRemark}\n` +
             `${bankSection}\n` +
-            `Please follow these steps to activate your membership:\n` +
-            `1. Log in at https://akitdaekm.com/login using OTP.\n` +
-            `2. Pay Rs. ${amount.toLocaleString("en-IN")} via UPI QR/App or Bank Transfer (NEFT/IMPS/RTGS).\n` +
-            `3. Update your UTR / Bank Reference No., Payer Account Name, and upload your Payment Screenshot on the dashboard.\n\n` +
-            `Once verified by the Committee, your membership will be activated and you can download your Official Receipt and Membership Certificate.`;
+            `You can either tap the link above to open your UPI app directly, scan the attached QR code, or transfer to our SBI account — then upload your UTR & Payment Screenshot on the same link.`;
+
+        const htmlEmail = `
+            <div style="font-family: Arial, sans-serif; max-width: 580px; margin: auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
+                <h2 style="color: #1e3a8a; margin-top: 0;">AKITDA Application Approved</h2>
+                <p style="color: #334155; font-size: 14px; line-height: 1.6;">Dear <strong>${recipientName}</strong>,</p>
+                <p style="color: #334155; font-size: 14px; line-height: 1.6;">
+                    Your AKITDA membership application has been <strong>APPROVED</strong> by the Committee.
+                </p>
+                <div style="background: #f0fdf4; border: 1px solid #86efac; border-radius: 10px; padding: 16px; margin: 18px 0; text-align: center;">
+                    <div style="font-size: 12px; color: #166534; text-transform: uppercase; font-weight: bold;">${feeLabel}</div>
+                    <div style="font-size: 28px; font-weight: 800; color: #14532d; margin: 6px 0;">₹${amount.toLocaleString("en-IN")}</div>
+                    <a href="${directPayUrl}" style="display: inline-block; margin-top: 10px; background: #16a34a; color: #ffffff; text-decoration: none; font-weight: bold; font-size: 15px; padding: 12px 26px; border-radius: 8px;">
+                        Tap Here to Pay Now (UPI App / QR) &amp; Upload Screenshot
+                    </a>
+                </div>
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; font-size: 13px; color: #334155; line-height: 1.7;">
+                    <div><strong>UPI ID:</strong> <span style="font-family: monospace;">${paySettings.upiId}</span></div>
+                    <div><strong>Reference Note:</strong> <span style="font-family: monospace;">${upiRemark}</span></div>
+                    ${
+                        paySettings.accountNumber
+                            ? `<hr style="border: none; border-top: 1px solid #e2e8f0; margin: 10px 0;" />
+                               <div><strong>Bank Transfer (NEFT / IMPS / RTGS):</strong></div>
+                               <div>Account Name: <strong>${paySettings.accountName}</strong></div>
+                               <div>Bank: ${paySettings.bankName}${paySettings.branchName ? ` (${paySettings.branchName})` : ""}</div>
+                               <div>Account No: <strong style="font-family: monospace;">${paySettings.accountNumber}</strong></div>
+                               <div>IFSC Code: <strong style="font-family: monospace;">${paySettings.ifscCode}</strong></div>`
+                            : ""
+                    }
+                </div>
+                <p style="color: #475569; font-size: 13px; line-height: 1.6; margin-top: 16px;">
+                    A scannable UPI QR code is also attached to this email. After completing your payment, click the green button above to submit your <strong>UTR / Reference No.</strong>, <strong>Payer Account Name</strong>, and <strong>Payment Screenshot</strong> for committee verification.
+                </p>
+                <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+                <p style="color: #64748b; font-size: 12px; margin: 0;">All Kerala IT Dealers Association — Ernakulam District Committee</p>
+            </div>
+        `;
 
         await Promise.all([
             NotificationService.send("WHATSAPP", {
                 to: member.primaryMobile,
                 message,
+                imageBase64: qrBase64,
             }),
             NotificationService.send("EMAIL", {
                 to: member.primaryEmail,
-                subject: `AKITDA Application Approved - Payable Fee Rs. ${amount.toLocaleString("en-IN")}`,
-                message,
+                subject: `AKITDA Application Approved - Pay Rs. ${amount.toLocaleString("en-IN")}`,
+                message: message.replace(/\*/g, ""),
+                html: htmlEmail,
+                attachments: [
+                    {
+                        filename: `AKITDA_Payment_QR_${amount}.png`,
+                        content: qrBuffer,
+                        contentType: "image/png",
+                    },
+                ],
             }),
         ]);
 
         return NextResponse.json({
-            message: `Approval & payment message for Rs. ${amount.toLocaleString("en-IN")} sent to WhatsApp & Email.`,
+            message: `Payment QR & direct pay link for Rs. ${amount.toLocaleString("en-IN")} sent to WhatsApp & Email.`,
         });
     } catch (error) {
         console.error("Send payment link error:", error);
