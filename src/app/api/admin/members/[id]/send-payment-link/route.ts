@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { cookies } from "next/headers";
-import { jwtVerify } from "jose";
+import { getAuthedAdmin } from "@/lib/admin-auth";
 import { NotificationService, formatMemberGreeting } from "@/lib/notifications";
 import { getFinancialYear } from "@/lib/financial-year";
+import { buildUpiRemark, buildUpiUri, getPaymentSettings } from "@/lib/payment-settings";
 
 export async function POST(
     request: Request,
@@ -12,17 +12,9 @@ export async function POST(
     try {
         const { id } = await props.params;
 
-        const cookieStore = await cookies();
-        const token = cookieStore.get("admin_token");
-        if (!token) {
+        const admin = await getAuthedAdmin(request);
+        if (!admin) {
             return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-        }
-
-        try {
-            const secret = new TextEncoder().encode(process.env.JWT_SECRET || "default_secret_dev_only");
-            await jwtVerify(token.value, secret);
-        } catch {
-            return NextResponse.json({ message: "Invalid or expired admin session" }, { status: 401 });
         }
 
         const member = await prisma.member.findUnique({
@@ -54,9 +46,16 @@ export async function POST(
             return NextResponse.json({ message: "Valid payment amount is required." }, { status: 400 });
         }
 
+        const paySettings = await getPaymentSettings();
+        const upiRemark = buildUpiRemark(member.primaryMobile, member.companyName);
         const upiLink =
             customLink ||
-            `upi://pay?pa=8547026604@okbizaxis&pn=AKITDA&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`AKITDA-${member.id.slice(-6)}`)}`;
+            buildUpiUri({
+                upiId: paySettings.upiId,
+                payeeName: paySettings.payeeName,
+                amount,
+                remark: upiRemark,
+            });
 
         const feeLabel =
             feeType === "NEW"
@@ -67,28 +66,35 @@ export async function POST(
 
         const { startYear } = getFinancialYear();
 
-        // Create a PENDING payment record with the exact amount requested by PST
+        // Cancel previous unsubmitted payment link placeholders
+        await prisma.payment.updateMany({
+            where: { memberId: id, status: "AWAITING_PAYMENT" },
+            data: { status: "CANCELLED" },
+        });
+
+        // Record the requested amount as AWAITING_PAYMENT (NOT PENDING!), so the
+        // Admin Panel does NOT show "Verify Payment" until the member actually pays
+        // and uploads their 12-digit UTR, Payer Name, and Payment Screenshot.
         await prisma.payment.create({
             data: {
                 memberId: id,
                 amount,
                 year: startYear,
-                status: "PENDING",
-                transactionId: `PST_LINK_${Date.now()}`,
-                breakdown: JSON.stringify({ feeType, feeLabel, paymentLink: upiLink }),
+                status: "AWAITING_PAYMENT",
+                breakdown: JSON.stringify({ feeType, feeLabel, paymentLink: upiLink, upiRemark }),
             },
         });
 
         await prisma.member.update({
             where: { id },
             data: {
-                status: "PAYMENT_PENDING",
-                memberType: feeType === "RENEWAL" ? "EXISTING" : member.memberType,
+                status: member.status === "PAYMENT_PENDING" ? "PAYMENT_PENDING" : "APPROVED",
+                memberType: feeType === "RENEWAL" ? "EXISTING" : feeType === "NEW" ? "NEW" : member.memberType,
             },
         });
 
         const recipientName = formatMemberGreeting(member.partners?.[0]?.name, member.companyName);
-        const message = `Dear ${recipientName},\n\nYour AKITDA application is approved! Please complete your ${feeLabel} payment of Rs. ${amount.toFixed(2)} using the link below:\n\n${upiLink}\n\n(UPI ID: 8547026604@okbizaxis)\n\nOnce you complete the payment, please share the payment screenshot/UTR with our committee so we can activate your membership.`;
+        const message = `Dear ${recipientName},\n\nYour AKITDA application is approved! Please complete your ${feeLabel} payment of Rs. ${amount.toFixed(2)}:\n\nUPI ID: ${paySettings.upiId}\nReference Note: ${upiRemark}\nUPI Link: ${upiLink}\n\nIMPORTANT: After completing the payment, please log in at https://akitdaekm.com/login and submit your 12-digit UTR number, Payer Account Name, and Payment Screenshot on your dashboard so our committee can verify and activate your membership.`;
 
         await Promise.all([
             NotificationService.send("WHATSAPP", {
@@ -103,7 +109,7 @@ export async function POST(
         ]);
 
         return NextResponse.json({
-            message: `Payment link for Rs. ${amount.toFixed(2)} sent to WhatsApp & Email.`,
+            message: `Payment instructions for Rs. ${amount.toFixed(2)} sent to WhatsApp & Email.`,
         });
     } catch (error) {
         console.error("Send payment link error:", error);

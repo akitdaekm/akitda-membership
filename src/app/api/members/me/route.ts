@@ -5,20 +5,13 @@ import { jwtVerify } from "jose";
 
 export async function GET(request: Request) {
     try {
-        // HYBRID AUTHENTICATION LOGIC
-        // 1. Try to get the token from the Authorization header (For Mobile Apps)
         const authHeader = request.headers.get("Authorization");
         let tokenValue = "";
-
         if (authHeader && authHeader.startsWith("Bearer ")) {
             tokenValue = authHeader.split(" ")[1];
         } else {
-            // 2. Fallback to extracting the HTTP-Only cookie (For Website Browser)
             const cookieStore = await cookies();
-            const cookieToken = cookieStore.get("member_token");
-            if (cookieToken) {
-                tokenValue = cookieToken.value;
-            }
+            tokenValue = cookieStore.get("member_token")?.value || "";
         }
 
         if (!tokenValue) {
@@ -37,10 +30,10 @@ export async function GET(request: Request) {
             include: {
                 payments: {
                     orderBy: { createdAt: "desc" },
-                    take: 1
+                    take: 5,
                 },
-                partners: true
-            }
+                partners: true,
+            },
         });
 
         if (!member) {
@@ -48,8 +41,7 @@ export async function GET(request: Request) {
         }
 
         return NextResponse.json({ member });
-
-    } catch (error) {
+    } catch {
         return NextResponse.json(
             { message: "Invalid token" },
             { status: 401 }

@@ -120,12 +120,27 @@ export default function AdminDashboard() {
         showReceipt: true,
     });
     const [savingDocSettings, setSavingDocSettings] = useState(false);
+    const [paySettings, setPaySettings] = useState({
+        upiId: "8547026604@okbizaxis",
+        payeeName: "AKITDA",
+        bankName: "State Bank of India (SBI)",
+        accountName: "ALL KERALA IT DEALERS ASSOCIATION",
+        accountNumber: "",
+        ifscCode: "",
+    });
+    const [savingPaySettings, setSavingPaySettings] = useState(false);
 
     useEffect(() => {
         fetch("/api/settings/documents")
             .then((r) => (r.ok ? r.json() : null))
             .then((d) => {
                 if (d) setDocSettings(d);
+            })
+            .catch(() => {});
+        fetch("/api/settings/payment")
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                if (d && d.upiId) setPaySettings((prev) => ({ ...prev, ...d }));
             })
             .catch(() => {});
     }, []);
@@ -926,39 +941,83 @@ export default function AdminDashboard() {
                                                     <TableCell>
                                                         <div className="flex flex-col gap-2 min-w-[140px] items-end">
                                                             {/* Verify Payment Logic */}
-                                                            {member.status === "PAYMENT_PENDING" && (
-                                                                <div className="flex flex-col gap-2 w-full">
-                                                                    <div className="text-xs text-blue-400 font-mono bg-blue-900/30 p-1.5 rounded text-center border border-blue-800/50">
-                                                                        <div>Pending Verification</div>
-                                                                        {member.payments?.find((p: any) => p.status === "PENDING")?.transactionId && (
-                                                                            <div className="text-[11px] text-amber-300 mt-0.5 select-all">
-                                                                                UTR: {member.payments.find((p: any) => p.status === "PENDING")?.transactionId}
+                                                            {member.status === "PAYMENT_PENDING" && (() => {
+                                                                const pendingPay = member.payments?.find((p: any) => p.status === "PENDING");
+                                                                let meta: { payerName?: string; payerPhone?: string; screenshotUrl?: string } = {};
+                                                                if (pendingPay?.breakdown) {
+                                                                    try {
+                                                                        meta = JSON.parse(pendingPay.breakdown) || {};
+                                                                    } catch { /* ignore */ }
+                                                                }
+                                                                const utr = pendingPay?.transactionId || "";
+                                                                const isRealUtr = /^\d{12}$/.test(utr);
+                                                                return (
+                                                                    <div className="flex flex-col gap-2 w-full min-w-[180px]">
+                                                                        <div className="text-xs text-blue-300 bg-blue-950/50 p-2 rounded text-left border border-blue-800/60 space-y-1">
+                                                                            <div className="flex items-center justify-between font-semibold">
+                                                                                <span>Pending Check</span>
+                                                                                {pendingPay?.amount !== undefined && (
+                                                                                    <span className="text-emerald-300 font-bold">₹{Number(pendingPay.amount).toLocaleString("en-IN")}</span>
+                                                                                )}
                                                                             </div>
-                                                                        )}
+                                                                            {isRealUtr ? (
+                                                                                <div className="text-[11px] font-mono text-amber-300 select-all">
+                                                                                    UTR: {utr}
+                                                                                </div>
+                                                                            ) : (
+                                                                                <div className="text-[11px] font-semibold text-red-400">
+                                                                                    ⚠️ No 12-digit UTR submitted!
+                                                                                </div>
+                                                                            )}
+                                                                            {meta.payerName ? (
+                                                                                <div className="text-[11px] text-slate-200">
+                                                                                    Paid By: <span className="font-semibold text-white">{meta.payerName}</span>
+                                                                                    {meta.payerPhone ? ` (${meta.payerPhone})` : ""}
+                                                                                </div>
+                                                                            ) : (
+                                                                                <div className="text-[10px] text-slate-400 italic">Payer name not provided</div>
+                                                                            )}
+                                                                            {meta.screenshotUrl ? (
+                                                                                <Button
+                                                                                    type="button"
+                                                                                    size="sm"
+                                                                                    variant="outline"
+                                                                                    className="w-full h-6 text-[11px] mt-1 border-emerald-600/60 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-800 hover:text-white"
+                                                                                    onClick={() => openBase64File(meta.screenshotUrl!)}
+                                                                                >
+                                                                                    🖼️ View Payment Screenshot
+                                                                                </Button>
+                                                                            ) : (
+                                                                                <div className="text-[10px] text-red-400 font-medium">
+                                                                                    ⚠️ No screenshot uploaded
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                        <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white w-full shadow" onClick={async () => {
+                                                                            const summary = `Verify payment for ${member.companyName}?\n\n• Amount: ₹${pendingPay?.amount ?? 0}\n• UTR: ${isRealUtr ? utr : "MISSING / NOT SUBMITTED"}\n• Paid By: ${meta.payerName || "Unknown"}\n• Screenshot: ${meta.screenshotUrl ? "Uploaded" : "MISSING"}\n\nConfirm this exact UTR & amount appear in the SBI bank statement?`;
+                                                                            if (!confirm(summary)) return;
+                                                                            const res = await fetch(`/api/admin/members/${member.id}/verify-payment`, { method: "PUT" });
+                                                                            if (res.ok) fetchMembers();
+                                                                            else alert((await res.json()).message);
+                                                                        }}>
+                                                                            <Check className="w-4 h-4 mr-1" /> Verify Payment
+                                                                        </Button>
+                                                                        <Button size="sm" variant="destructive" className="w-full shadow" onClick={async () => {
+                                                                            const reason = prompt("Reason for declining (e.g., Payment not received / Cancelled):", "Payment not received in bank statement");
+                                                                            if (reason === null) return;
+                                                                            const res = await fetch(`/api/admin/members/${member.id}/verify-payment`, {
+                                                                                method: "PUT",
+                                                                                headers: { "Content-Type": "application/json" },
+                                                                                body: JSON.stringify({ action: "DECLINE", reason }),
+                                                                            });
+                                                                            if (res.ok) fetchMembers();
+                                                                            else alert((await res.json()).message);
+                                                                        }}>
+                                                                            Decline
+                                                                        </Button>
                                                                     </div>
-                                                                    <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white w-full shadow" onClick={async () => {
-                                                                        if (!confirm("Confirm payment received in bank?")) return;
-                                                                        const res = await fetch(`/api/admin/members/${member.id}/verify-payment`, { method: "PUT" });
-                                                                        if (res.ok) fetchMembers();
-                                                                        else alert((await res.json()).message);
-                                                                    }}>
-                                                                        <Check className="w-4 h-4 mr-1" /> Verify Payment
-                                                                    </Button>
-                                                                    <Button size="sm" variant="destructive" className="w-full shadow" onClick={async () => {
-                                                                        const reason = prompt("Reason for declining (e.g., Payment not received / Cancelled):", "Payment not received in bank statement");
-                                                                        if (reason === null) return;
-                                                                        const res = await fetch(`/api/admin/members/${member.id}/verify-payment`, {
-                                                                            method: "PUT",
-                                                                            headers: { "Content-Type": "application/json" },
-                                                                            body: JSON.stringify({ action: "DECLINE", reason }),
-                                                                        });
-                                                                        if (res.ok) fetchMembers();
-                                                                        else alert((await res.json()).message);
-                                                                    }}>
-                                                                        Decline
-                                                                    </Button>
-                                                                </div>
-                                                            )}
+                                                                );
+                                                            })()}
 
                                                             {(member.status === "PROFILE_PENDING" || member.status === "PENDING" || member.status === "APPROVED") && (
                                                                 <Button
@@ -1668,6 +1727,97 @@ export default function AdminDashboard() {
                                         </div>
                                     </CardContent>
 
+                                </Card>
+
+                                <Card className="border-slate-800 bg-slate-900 shadow-xl">
+                                    <CardHeader className="border-b border-slate-800 bg-slate-950/50">
+                                        <CardTitle className="text-white flex items-center gap-2">
+                                            Payment &amp; Bank Settings (UPI / SBI)
+                                        </CardTitle>
+                                        <p className="text-sm text-slate-400">
+                                            Configure the UPI ID and optional SBI account details shown on members&apos; payment screens and QR codes.
+                                        </p>
+                                    </CardHeader>
+                                    <CardContent className="p-6 space-y-4">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                            <div className="space-y-1.5">
+                                                <Label className="text-slate-300 text-xs">UPI ID *</Label>
+                                                <Input
+                                                    value={paySettings.upiId}
+                                                    onChange={(e) => setPaySettings((p) => ({ ...p, upiId: e.target.value }))}
+                                                    placeholder="8547026604@okbizaxis"
+                                                    className="bg-slate-950 border-slate-800 text-white font-mono text-sm"
+                                                />
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <Label className="text-slate-300 text-xs">UPI Payee Name</Label>
+                                                <Input
+                                                    value={paySettings.payeeName}
+                                                    onChange={(e) => setPaySettings((p) => ({ ...p, payeeName: e.target.value }))}
+                                                    placeholder="AKITDA"
+                                                    className="bg-slate-950 border-slate-800 text-white text-sm"
+                                                />
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <Label className="text-slate-300 text-xs">Bank Name</Label>
+                                                <Input
+                                                    value={paySettings.bankName}
+                                                    onChange={(e) => setPaySettings((p) => ({ ...p, bankName: e.target.value }))}
+                                                    placeholder="State Bank of India (SBI)"
+                                                    className="bg-slate-950 border-slate-800 text-white text-sm"
+                                                />
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <Label className="text-slate-300 text-xs">Account Holder Name</Label>
+                                                <Input
+                                                    value={paySettings.accountName}
+                                                    onChange={(e) => setPaySettings((p) => ({ ...p, accountName: e.target.value }))}
+                                                    placeholder="ALL KERALA IT DEALERS ASSOCIATION"
+                                                    className="bg-slate-950 border-slate-800 text-white text-sm"
+                                                />
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <Label className="text-slate-300 text-xs">Account Number (Optional)</Label>
+                                                <Input
+                                                    value={paySettings.accountNumber}
+                                                    onChange={(e) => setPaySettings((p) => ({ ...p, accountNumber: e.target.value }))}
+                                                    placeholder="SBI Current Account Number"
+                                                    className="bg-slate-950 border-slate-800 text-white font-mono text-sm"
+                                                />
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <Label className="text-slate-300 text-xs">IFSC Code (Optional)</Label>
+                                                <Input
+                                                    value={paySettings.ifscCode}
+                                                    onChange={(e) => setPaySettings((p) => ({ ...p, ifscCode: e.target.value.toUpperCase() }))}
+                                                    placeholder="SBIN000XXXX"
+                                                    className="bg-slate-950 border-slate-800 text-white font-mono text-sm"
+                                                />
+                                            </div>
+                                        </div>
+                                        <Button
+                                            disabled={savingPaySettings}
+                                            className="bg-blue-600 hover:bg-blue-700 text-white"
+                                            onClick={async () => {
+                                                setSavingPaySettings(true);
+                                                try {
+                                                    const res = await fetch("/api/settings/payment", {
+                                                        method: "PUT",
+                                                        headers: { "Content-Type": "application/json" },
+                                                        body: JSON.stringify(paySettings),
+                                                    });
+                                                    const data = await res.json();
+                                                    alert(data.message || "Saved");
+                                                } catch {
+                                                    alert("Failed to update payment settings");
+                                                } finally {
+                                                    setSavingPaySettings(false);
+                                                }
+                                            }}
+                                        >
+                                            {savingPaySettings ? "Saving..." : "Save Payment Settings"}
+                                        </Button>
+                                    </CardContent>
                                 </Card>
 
                                 <Card className="border-slate-800 bg-slate-900 shadow-xl">

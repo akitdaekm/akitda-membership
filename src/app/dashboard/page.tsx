@@ -53,8 +53,23 @@ export default function MemberDashboard() {
     const [member, setMember] = useState<Member | null>(null);
     const [loading, setLoading] = useState(true);
     const [transactionId, setTransactionId] = useState("");
+    const [payerName, setPayerName] = useState("");
+    const [payerPhone, setPayerPhone] = useState("");
+    const [paymentScreenshot, setPaymentScreenshot] = useState<File | null>(null);
+    const [confirmedDebit, setConfirmedDebit] = useState(false);
+    const [copiedUpi, setCopiedUpi] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [upiQrDataUrl, setUpiQrDataUrl] = useState<string>("");
+    const [upiUriState, setUpiUriState] = useState<string>("");
+    const [upiRemarkState, setUpiRemarkState] = useState<string>("");
+    const [paySettings, setPaySettings] = useState({
+        upiId: "8547026604@okbizaxis",
+        payeeName: "AKITDA",
+        bankName: "State Bank of India (SBI)",
+        accountName: "ALL KERALA IT DEALERS ASSOCIATION",
+        accountNumber: "",
+        ifscCode: "",
+    });
     const [isMounted, setIsMounted] = useState(false);
     const [docSettings, setDocSettings] = useState({
         showIdCard: false,
@@ -70,16 +85,38 @@ export default function MemberDashboard() {
                 if (d) setDocSettings(d);
             })
             .catch(() => {});
+        fetch("/api/settings/payment")
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                if (d && d.upiId) setPaySettings((prev) => ({ ...prev, ...d }));
+            })
+            .catch(() => {});
     }, []);
+
+    const awaitingPayment = member?.payments?.find((pm: any) => pm.status === "AWAITING_PAYMENT");
+    const payableAmount =
+        awaitingPayment && Number(awaitingPayment.amount) > 0
+            ? Number(awaitingPayment.amount)
+            : member?.memberType === "NEW"
+            ? 3776
+            : 1416;
 
     useEffect(() => {
         if (!member || member.status !== "APPROVED") return;
-        const amount = member.memberType === "NEW" ? "3776.00" : "1416.00";
-        const upiUri = `upi://pay?pa=8547026604@okbizaxis&pn=AKITDA&am=${amount}&cu=INR&tn=${encodeURIComponent(`AKITDA-${member.id.slice(-6)}`)}`;
-        QRCode.toDataURL(upiUri, { width: 180, margin: 1 })
+        const cleanPhone = (member.primaryMobile || "").replace(/\D/g, "").slice(-10);
+        const cleanCompany = (member.companyName || "MEMBER")
+            .replace(/[^A-Za-z0-9 ]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim()
+            .toUpperCase();
+        const remark = `AK ${cleanPhone} ${cleanCompany}`.trim().slice(0, 35);
+        const uri = `upi://pay?pa=${encodeURIComponent(paySettings.upiId)}&pn=${encodeURIComponent(paySettings.payeeName || "AKITDA")}&am=${payableAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(remark)}`;
+        setUpiRemarkState(remark);
+        setUpiUriState(uri);
+        QRCode.toDataURL(uri, { width: 200, margin: 1 })
             .then((url: string) => setUpiQrDataUrl(url))
             .catch(() => setUpiQrDataUrl(""));
-    }, [member]);
+    }, [member, paySettings.upiId, paySettings.payeeName, payableAmount]);
 
     // Address Update States
     const [showAddressModal, setShowAddressModal] = useState(false);
@@ -304,20 +341,49 @@ export default function MemberDashboard() {
 
     async function submitPayment(e: React.FormEvent) {
         e.preventDefault();
+        const cleanUtr = transactionId.replace(/\s+/g, "").trim();
+        if (!/^\d{12}$/.test(cleanUtr)) {
+            alert("Please enter a valid 12-digit numeric UPI UTR / Reference Number.");
+            return;
+        }
+        if (payerName.trim().length < 2) {
+            alert("Please enter the Payer Account Holder Name (as shown in the bank/UPI app).");
+            return;
+        }
+        if (!paymentScreenshot) {
+            alert("Please upload the Payment Success Screenshot.");
+            return;
+        }
+        if (!confirmedDebit) {
+            alert("Please tick the confirmation checkbox after verifying your payment succeeded.");
+            return;
+        }
+
         setSubmitting(true);
         try {
+            const fd = new FormData();
+            fd.append("transactionId", cleanUtr);
+            fd.append("payerName", payerName.trim());
+            if (payerPhone.trim()) fd.append("payerPhone", payerPhone.trim());
+            fd.append("confirmedDebit", "true");
+            fd.append("screenshot", paymentScreenshot);
+
             const res = await fetch("/api/payments", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ transactionId }),
+                body: fd,
             });
 
             if (res.ok) {
-                alert("Payment details submitted! Waiting for admin approval.");
+                alert("Payment proof submitted! Our committee will verify it against the bank statement and activate your membership.");
+                setTransactionId("");
+                setPayerName("");
+                setPayerPhone("");
+                setPaymentScreenshot(null);
+                setConfirmedDebit(false);
                 fetchMember();
             } else {
                 const err = await res.json();
-                alert(err.message);
+                alert(err.message || "Failed to submit payment.");
             }
         } catch (e) {
             console.error(e);
@@ -708,36 +774,240 @@ export default function MemberDashboard() {
                             </CardContent>
                         </Card>
 
-                        {/* APPROVED STATE - PAYMENT LINK SENT BY COMMITTEE */}
-                        {member.status === "APPROVED" && (
-                            <Card className="border-blue-900 bg-[#0f172a] shadow-md border-t-4 border-t-blue-500">
-                                <CardContent className="pt-8 pb-8 flex flex-col items-center text-center">
-                                    <div className="h-16 w-16 bg-blue-500/20 rounded-full flex items-center justify-center text-blue-400 mb-4">
-                                        <CheckCircle className="h-8 w-8" />
-                                    </div>
-                                    <h3 className="text-xl font-bold text-blue-400 mb-2">Application Approved — Payment Link Pending</h3>
-                                    <p className="text-blue-200/80 max-w-lg text-sm leading-relaxed">
-                                        Your membership application has been approved by the AKITDA Committee. Our committee (President / Secretary / Treasurer) will send your membership/renewal payment link to your registered WhatsApp &amp; Email shortly.
-                                    </p>
-                                    
-                                </CardContent>
-                            </Card>
-                        )}
+                        {/* APPROVED STATE - DIRECT UPI PAYMENT & PROOF SUBMISSION */}
+                        {member.status === "APPROVED" && (() => {
+                            const latestDeclined = member.payments?.[0]?.status === "DECLINED" ? member.payments[0] : null;
+                            let declineReason = "";
+                            if (latestDeclined?.breakdown) {
+                                try {
+                                    declineReason = JSON.parse(latestDeclined.breakdown)?.declineReason || "";
+                                } catch { /* ignore */ }
+                            }
+                            return (
+                                <Card className="border-blue-800/80 bg-[#0f172a] shadow-lg border-t-4 border-t-blue-500">
+                                    <CardHeader className="pb-3 border-b border-slate-800">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div>
+                                                <CardTitle className="text-lg md:text-xl font-bold text-blue-400 flex items-center gap-2">
+                                                    <CreditCard className="h-5 w-5" /> Complete Membership Payment
+                                                </CardTitle>
+                                                <CardDescription className="text-slate-300 text-xs mt-1">
+                                                    Application approved! Pay via any UPI app and upload your UTR &amp; screenshot below for activation.
+                                                </CardDescription>
+                                            </div>
+                                            <div className="bg-blue-500/15 border border-blue-500/40 rounded-lg px-3 py-1.5 text-right">
+                                                <div className="text-[10px] uppercase tracking-wider text-blue-300 font-semibold">
+                                                    {member.memberType === "NEW" ? "New Membership Fee" : "Renewal Fee"}
+                                                </div>
+                                                <div className="text-xl font-extrabold text-white">₹{payableAmount.toLocaleString("en-IN")}</div>
+                                            </div>
+                                        </div>
+                                    </CardHeader>
+                                    <CardContent className="pt-5 space-y-4">
+                                        {latestDeclined && (
+                                            <div className="p-3 rounded-lg bg-red-950/60 border border-red-700/70 text-red-200 text-xs flex items-start gap-2">
+                                                <AlertTriangle className="h-4 w-4 text-red-400 shrink-0 mt-0.5" />
+                                                <div>
+                                                    <span className="font-bold text-red-300">Previous submission was declined: </span>
+                                                    {declineReason || "Payment not found in bank statement. Please verify your UTR & screenshot and submit again."}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        <div className="grid md:grid-cols-2 gap-5">
+                                            {/* STEP 1: QR & UPI DETAILS */}
+                                            <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex flex-col items-center text-center space-y-3">
+                                                <div className="text-xs font-bold uppercase tracking-wider text-blue-300">
+                                                    Step 1: Scan QR or Open UPI App
+                                                </div>
+                                                {upiQrDataUrl ? (
+                                                    <div className="bg-white p-2.5 rounded-xl shadow-md">
+                                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                        <img src={upiQrDataUrl} alt="AKITDA UPI QR" className="w-44 h-44" />
+                                                    </div>
+                                                ) : (
+                                                    <div className="w-44 h-44 bg-slate-800 rounded-xl flex items-center justify-center text-xs text-slate-400">
+                                                        Generating QR...
+                                                    </div>
+                                                )}
+
+                                                {upiUriState && (
+                                                    <a
+                                                        href={upiUriState}
+                                                        className="w-full inline-flex items-center justify-center rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs py-2.5 px-4 shadow transition-colors"
+                                                    >
+                                                        Open UPI App (GPay / PhonePe / Paytm) — ₹{payableAmount.toLocaleString("en-IN")}
+                                                    </a>
+                                                )}
+
+                                                <div className="w-full bg-slate-950/80 border border-slate-800 rounded-lg p-2.5 text-left space-y-1.5 text-xs">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="text-slate-400">UPI ID:</span>
+                                                        <div className="flex items-center gap-1.5">
+                                                            <span className="font-mono text-white font-semibold select-all">{paySettings.upiId}</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    navigator.clipboard?.writeText(paySettings.upiId);
+                                                                    setCopiedUpi(true);
+                                                                    setTimeout(() => setCopiedUpi(false), 2000);
+                                                                }}
+                                                                className="text-[10px] px-1.5 py-0.5 rounded bg-blue-600/30 text-blue-300 hover:bg-blue-600/50 border border-blue-500/30"
+                                                            >
+                                                                {copiedUpi ? "Copied!" : "Copy"}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="text-slate-400">UPI Note:</span>
+                                                        <span className="font-mono text-amber-300 text-[11px] select-all">{upiRemarkState}</span>
+                                                    </div>
+                                                    {paySettings.accountNumber && (
+                                                        <div className="pt-1.5 mt-1.5 border-t border-slate-800 space-y-1">
+                                                            <div className="text-[10px] text-slate-400 uppercase font-semibold">{paySettings.bankName}</div>
+                                                            <div className="text-slate-200 font-mono text-[11px]">A/C: {paySettings.accountNumber}</div>
+                                                            {paySettings.ifscCode && (
+                                                                <div className="text-slate-300 font-mono text-[11px]">IFSC: {paySettings.ifscCode}</div>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                <div className="w-full p-2.5 rounded-lg bg-amber-950/40 border border-amber-700/50 text-amber-200/90 text-[11px] text-left leading-relaxed">
+                                                    <strong>Important:</strong> Opening the UPI app and pressing <em>Cancel / Back</em> does NOT complete payment. Submit Step 2 only after money is debited and you receive a 12-digit UTR number.
+                                                </div>
+                                            </div>
+
+                                            {/* STEP 2: UPLOAD PAYMENT PROOF */}
+                                            <form onSubmit={submitPayment} className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex flex-col justify-between space-y-3">
+                                                <div className="space-y-3">
+                                                    <div className="text-xs font-bold uppercase tracking-wider text-emerald-400">
+                                                        Step 2: Submit Payment Proof
+                                                    </div>
+
+                                                    <div className="space-y-1">
+                                                        <Label className="text-xs text-slate-200">
+                                                            Payer Account Holder Name <span className="text-red-400">*</span>
+                                                        </Label>
+                                                        <Input
+                                                            value={payerName}
+                                                            onChange={(e) => setPayerName(e.target.value)}
+                                                            placeholder="Name on GPay / Bank Account used to pay"
+                                                            required
+                                                            className="bg-slate-950 border-slate-700 text-white text-xs h-9"
+                                                        />
+                                                        <p className="text-[10px] text-slate-400">
+                                                            ആരുടെ അക്കൗണ്ടിൽ നിന്നാണോ പണം അയച്ചത് ആ പേര് (ബാങ്ക് സ്റ്റേറ്റ്‌മെന്റിൽ ഒത്തുനോക്കാൻ).
+                                                        </p>
+                                                    </div>
+
+                                                    <div className="space-y-1">
+                                                        <Label className="text-xs text-slate-200">
+                                                            Payer Mobile / UPI ID <span className="text-slate-500">(Optional)</span>
+                                                        </Label>
+                                                        <Input
+                                                            value={payerPhone}
+                                                            onChange={(e) => setPayerPhone(e.target.value)}
+                                                            placeholder="e.g., 98470XXXXX or name@oksbi"
+                                                            className="bg-slate-950 border-slate-700 text-white text-xs h-9"
+                                                        />
+                                                    </div>
+
+                                                    <div className="space-y-1">
+                                                        <div className="flex items-center justify-between">
+                                                            <Label className="text-xs text-slate-200">
+                                                                12-Digit UPI Transaction ID / UTR <span className="text-red-400">*</span>
+                                                            </Label>
+                                                            <span className={`text-[10px] font-mono ${transactionId.replace(/\D/g, "").length === 12 ? "text-emerald-400" : "text-slate-400"}`}>
+                                                                {transactionId.replace(/\D/g, "").length}/12 digits
+                                                            </span>
+                                                        </div>
+                                                        <Input
+                                                            value={transactionId}
+                                                            onChange={(e) => setTransactionId(e.target.value.replace(/\D/g, "").slice(0, 12))}
+                                                            inputMode="numeric"
+                                                            maxLength={12}
+                                                            placeholder="Enter 12-digit UTR / UPI Ref No."
+                                                            required
+                                                            className="bg-slate-950 border-slate-700 text-white font-mono tracking-wider text-xs h-9"
+                                                        />
+                                                    </div>
+
+                                                    <div className="space-y-1">
+                                                        <Label className="text-xs text-slate-200">
+                                                            Payment Success Screenshot <span className="text-red-400">*</span>
+                                                        </Label>
+                                                        <Input
+                                                            type="file"
+                                                            accept="image/jpeg,image/png,image/webp,application/pdf"
+                                                            required
+                                                            onChange={(e) => setPaymentScreenshot(e.target.files?.[0] || null)}
+                                                            className="bg-slate-950 border-slate-700 text-slate-200 text-xs h-9 file:text-blue-300 file:bg-blue-950 file:border-0 file:rounded file:px-2 file:py-0.5 file:mr-2 file:text-xs"
+                                                        />
+                                                        {paymentScreenshot && (
+                                                            <p className="text-[10px] text-emerald-400 truncate">
+                                                                Selected: {paymentScreenshot.name}
+                                                            </p>
+                                                        )}
+                                                    </div>
+
+                                                    <label className="flex items-start gap-2 pt-1 cursor-pointer select-none">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={confirmedDebit}
+                                                            onChange={(e) => setConfirmedDebit(e.target.checked)}
+                                                            className="mt-0.5 h-4 w-4 accent-emerald-500 rounded"
+                                                        />
+                                                        <span className="text-[11px] text-slate-300 leading-snug">
+                                                            I confirm that ₹{payableAmount.toLocaleString("en-IN")} was successfully debited from the bank account (not cancelled or failed).
+                                                        </span>
+                                                    </label>
+                                                </div>
+
+                                                <Button
+                                                    type="submit"
+                                                    disabled={submitting}
+                                                    className="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold mt-2"
+                                                >
+                                                    {submitting ? "Submitting Payment Proof..." : "Submit Payment Proof for Verification"}
+                                                </Button>
+                                            </form>
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                            );
+                        })()}
 
                         {/* PENDING VERIFICATION STATE */}
-                        {member.status === "PAYMENT_PENDING" && (
-                            <Card className="border-yellow-900 bg-[#0f172a] shadow-md border-t-4 border-t-yellow-500">
-                                <CardContent className="pt-8 pb-8 flex flex-col items-center text-center">
-                                    <div className="h-16 w-16 bg-yellow-500/20 rounded-full flex items-center justify-center text-yellow-500 mb-4 animate-pulse">
-                                        <Clock className="h-8 w-8" />
-                                    </div>
-                                    <h3 className="text-xl font-bold text-yellow-400 mb-2">Verification in Progress</h3>
-                                    <p className="text-yellow-200/80 max-w-md">
-                                        We have received your payment details. Our admin team will verify the transaction and activate your membership shortly.
-                                    </p>
-                                </CardContent>
-                            </Card>
-                        )}
+                        {member.status === "PAYMENT_PENDING" && (() => {
+                            const pendingPay = member.payments?.find((pm: any) => pm.status === "PENDING");
+                            let pendingPayer = "";
+                            if (pendingPay?.breakdown) {
+                                try {
+                                    pendingPayer = JSON.parse(pendingPay.breakdown)?.payerName || "";
+                                } catch { /* ignore */ }
+                            }
+                            return (
+                                <Card className="border-yellow-900 bg-[#0f172a] shadow-md border-t-4 border-t-yellow-500">
+                                    <CardContent className="pt-8 pb-8 flex flex-col items-center text-center">
+                                        <div className="h-16 w-16 bg-yellow-500/20 rounded-full flex items-center justify-center text-yellow-500 mb-4 animate-pulse">
+                                            <Clock className="h-8 w-8" />
+                                        </div>
+                                        <h3 className="text-xl font-bold text-yellow-400 mb-2">Verification in Progress</h3>
+                                        <p className="text-yellow-200/80 max-w-md text-sm">
+                                            We have received your payment proof. Our committee will cross-check it with the bank statement and activate your membership shortly.
+                                        </p>
+                                        {pendingPay && (
+                                            <div className="mt-4 bg-slate-900/80 border border-slate-800 rounded-lg px-4 py-2 text-xs text-slate-300 space-y-0.5">
+                                                <div>Amount: <span className="font-bold text-white">₹{Number(pendingPay.amount).toLocaleString("en-IN")}</span></div>
+                                                {pendingPay.transactionId && <div>UTR: <span className="font-mono text-amber-300">{pendingPay.transactionId}</span></div>}
+                                                {pendingPayer && <div>Paid By: <span className="text-slate-200">{pendingPayer}</span></div>}
+                                            </div>
+                                        )}
+                                    </CardContent>
+                                </Card>
+                            );
+                        })()}
 
                         {/* KEY PERSONNEL & SUPPORT GRID */}
                         <div className="grid lg:grid-cols-2 gap-4">
@@ -945,12 +1215,13 @@ export default function MemberDashboard() {
                                             </div>
                                         </div>
                                         <div className="bg-slate-900/50 px-3 py-2 border-t border-slate-700 group-hover:bg-green-900/20 transition-colors">
-                                            {member.payments && member.payments.length > 0 && member.payments[0].receiptNumber ? (
-                                                isMounted && (
+                                            {(() => {
+                                                const paidPay = member.payments?.find((pm: any) => pm.status === "PAID" && pm.receiptNumber);
+                                                return paidPay && isMounted ? (
                                                     <PDFDownloadLink
                                                         document={<TaxInvoice
-                                                            invoiceNo={member.payments[0].receiptNumber}
-                                                            date={formatDate(member.payments[0].createdAt)}
+                                                            invoiceNo={paidPay.receiptNumber}
+                                                            date={formatDate(paidPay.paymentDate || paidPay.createdAt)}
                                                             customerName={member.companyName}
                                                             customerGst={member.gstNumber || ""}
                                                             customerAddress={`${member.addressBuilding}, ${member.addressArea}, ${member.district}`}
@@ -964,17 +1235,17 @@ export default function MemberDashboard() {
                                                             treasurerSignatureUrl={signatures.treasurerSignatureUrl}
                                                             officialSealUrl={(signatures as any).officialSealUrl}
                                                         />}
-                                                        fileName={`AKITDA_Invoice_${member.payments[0].receiptNumber.replace(/\//g, '_')}.pdf`}
+                                                        fileName={`AKITDA_Invoice_${paidPay.receiptNumber.replace(/\//g, '_')}.pdf`}
                                                         className="text-xs font-medium text-green-400 hover:text-green-300 flex items-center justify-center gap-1.5 w-full"
                                                     >
                                                         {({ loading }) => (
                                                             <>{loading ? "Generating..." : <><Download className="h-3 w-3" /> Download PDF</>}</>
                                                         )}
                                                     </PDFDownloadLink>
-                                                )
-                                            ) : (
-                                                <p className="text-[10px] text-center text-slate-400">Not available yet</p>
-                                            )}
+                                                ) : (
+                                                    <p className="text-[10px] text-center text-slate-400">Not available yet</p>
+                                                );
+                                            })()}
                                         </div>
                                     </Card>
                                     )}
@@ -991,18 +1262,19 @@ export default function MemberDashboard() {
                                             </div>
                                         </div>
                                         <div className="bg-slate-900/50 px-3 py-2 border-t border-slate-700 group-hover:bg-teal-900/20 transition-colors">
-                                            {member.payments && member.payments.length > 0 && member.payments[0].receiptNumber ? (
-                                                isMounted && (
+                                            {(() => {
+                                                const paidPay = member.payments?.find((pm: any) => pm.status === "PAID" && pm.receiptNumber);
+                                                return paidPay && isMounted ? (
                                                     <PDFDownloadLink
                                                         document={<ReceiptDocument
-                                                            receiptNumber={member.payments[0].receiptNumber}
-                                                            date={formatDate(member.payments[0].createdAt)}
+                                                            receiptNumber={paidPay.receiptNumber}
+                                                            date={formatDate(paidPay.paymentDate || paidPay.createdAt)}
                                                             companyName={member.companyName}
-                                                            amount={member.memberType === "NEW" ? 3776 : 1416}
+                                                            amount={paidPay.amount ?? (member.memberType === "NEW" ? 3776 : 1416)}
                                                             treasurerSignatureUrl={signatures.treasurerSignatureUrl}
                                                             officialSealUrl={(signatures as any).officialSealUrl}
                                                         />}
-                                                        fileName={`AKITDA_Receipt_${member.payments[0].receiptNumber.replace(/\//g, '_')}.pdf`}
+                                                        fileName={`AKITDA_Receipt_${paidPay.receiptNumber.replace(/\//g, '_')}.pdf`}
                                                         className="text-xs font-medium text-teal-400 hover:text-teal-300 flex items-center justify-center gap-1.5 w-full"
                                                     >
                                                         {({ loading }) => (
@@ -1011,10 +1283,10 @@ export default function MemberDashboard() {
                                                             </Button>
                                                         )}
                                                     </PDFDownloadLink>
-                                                )
-                                            ) : (
-                                                <p className="text-[10px] text-center text-slate-400">Not available yet</p>
-                                            )}
+                                                ) : (
+                                                    <p className="text-[10px] text-center text-slate-400">Not available yet</p>
+                                                );
+                                            })()}
                                         </div>
                                     </Card>
                                     )}
