@@ -1047,20 +1047,37 @@ export default function AdminDashboard() {
                                                             )}
 
                                                             {(member.status === "APPROVED" || member.status === "PAYMENT_PENDING") && (
-                                                                <Button
-                                                                    size="sm"
-                                                                    variant="outline"
-                                                                    className="border-blue-600/60 bg-blue-950/30 text-blue-300 hover:bg-blue-800 hover:text-white w-full text-xs"
-                                                                    onClick={() => {
-                                                                        const defaultType = member.memberType === "EXISTING" ? "RENEWAL" : "NEW";
-                                                                        setPaymentLinkMember(member);
-                                                                        setPaymentFeeType(defaultType);
-                                                                        setPaymentAmount(defaultType === "RENEWAL" ? "1416" : "3776");
-                                                                        setCustomPaymentUrl("");
-                                                                    }}
-                                                                >
-                                                                    Send Payment Link
-                                                                </Button>
+                                                                <>
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                        className="border-blue-600/60 bg-blue-950/30 text-blue-300 hover:bg-blue-800 hover:text-white w-full text-xs"
+                                                                        onClick={() => {
+                                                                            const defaultType = member.memberType === "EXISTING" ? "RENEWAL" : "NEW";
+                                                                            setPaymentLinkMember(member);
+                                                                            setPaymentFeeType(defaultType);
+                                                                            setPaymentAmount(defaultType === "RENEWAL" ? "1416" : "3776");
+                                                                            setCustomPaymentUrl("");
+                                                                        }}
+                                                                    >
+                                                                        Send Payment Link
+                                                                    </Button>
+                                                                    {member.status === "APPROVED" && (
+                                                                        <Button
+                                                                            size="sm"
+                                                                            variant="outline"
+                                                                            className="border-indigo-600/60 bg-indigo-950/30 text-indigo-300 hover:bg-indigo-800 hover:text-white w-full text-xs"
+                                                                            onClick={async () => {
+                                                                                if (!confirm(`Send WhatsApp & Email reminder to ${member.companyName} asking them to update payment details & upload screenshot on their dashboard?`)) return;
+                                                                                const res = await fetch(`/api/admin/members/${member.id}/payment-reminder`, { method: "POST" });
+                                                                                const data = await res.json();
+                                                                                alert(data.message || (res.ok ? "Reminder sent!" : "Failed to send reminder."));
+                                                                            }}
+                                                                        >
+                                                                            Remind: Pay &amp; Screenshot
+                                                                        </Button>
+                                                                    )}
+                                                                </>
                                                             )}
 
                                                             {member.status !== "ACTIVE" && member.status !== "REJECTED" && (

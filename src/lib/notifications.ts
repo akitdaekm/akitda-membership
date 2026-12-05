@@ -1,26 +1,48 @@
 import nodemailer from "nodemailer";
 import { resolveWhatsAppGatewayUrl } from "@/lib/whatsapp-gateway";
 import { resolveSmtpConfig } from "@/lib/smtp-config";
+import { prisma } from "@/lib/prisma";
 
 type NotificationChannel = "SMS" | "WHATSAPP" | "EMAIL";
 
-interface NotificationPayload {
-    to: string;       // Phone number or Email
-    message: string;  // Content
-    subject?: string; // For Email
-    html?: string;    // Optional HTML for Email
+interface EmailAttachment {
+    filename: string;
+    content: Buffer | string;
+    encoding?: string;
+    contentType?: string;
 }
 
-async function sendWhatsAppText(mobile: string, message: string): Promise<boolean> {
+interface NotificationPayload {
+    to: string;               // Phone number or Email
+    message: string;          // Content
+    subject?: string;         // For Email
+    html?: string;            // Optional HTML for Email
+    imageBase64?: string;     // Optional base64 image for WhatsApp media message
+    attachments?: EmailAttachment[]; // Optional attachments for Email
+}
+
+async function sendWhatsAppMessage(mobile: string, message: string, imageBase64?: string): Promise<boolean> {
     try {
         let cleanMobile = mobile.replace(/[^0-9]/g, "");
+        if (cleanMobile.length === 11 && cleanMobile.startsWith("0")) {
+            cleanMobile = cleanMobile.slice(1);
+        }
         if (cleanMobile.length === 10) {
             cleanMobile = `91${cleanMobile}`;
         }
+        if (cleanMobile.length < 10) return false;
 
         const apiUrl = await resolveWhatsAppGatewayUrl();
         const apiKey = process.env.WHATSAPP_API_KEY || "my_secret_key_123";
         const endpoint = apiUrl.includes("/api/") ? apiUrl : `${apiUrl}/api/sendText`;
+
+        const bodyPayload: Record<string, string> = {
+            to: `${cleanMobile}@c.us`,
+            content: message,
+        };
+        if (imageBase64) {
+            bodyPayload.imageBase64 = imageBase64;
+        }
 
         const res = await fetch(endpoint, {
             method: "POST",
@@ -29,11 +51,8 @@ async function sendWhatsAppText(mobile: string, message: string): Promise<boolea
                 "api_key": apiKey,
                 "X-API-Key": apiKey,
             },
-            body: JSON.stringify({
-                to: `${cleanMobile}@c.us`,
-                content: message,
-            }),
-            signal: AbortSignal.timeout(10000),
+            body: JSON.stringify(bodyPayload),
+            signal: AbortSignal.timeout(15000),
         });
 
         if (!res.ok) {
@@ -47,7 +66,13 @@ async function sendWhatsAppText(mobile: string, message: string): Promise<boolea
     }
 }
 
-async function sendEmailMessage(to: string, subject: string, text: string, html?: string): Promise<boolean> {
+async function sendEmailMessage(
+    to: string,
+    subject: string,
+    text: string,
+    html?: string,
+    attachments?: EmailAttachment[]
+): Promise<boolean> {
     const smtp = await resolveSmtpConfig();
 
     if (!smtp || !to) {
@@ -68,7 +93,10 @@ async function sendEmailMessage(to: string, subject: string, text: string, html?
             to,
             subject,
             text,
-            html: html || `<div style="font-family: Arial, sans-serif; max-width: 560px; margin: auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 10px;"><h2 style="color: #1e3a8a;">AKITDA Ernakulam</h2><p style="white-space: pre-line; color: #334155; line-height: 1.6;">${text}</p><hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" /><p style="color: #64748b; font-size: 12px;">All Kerala IT Dealers Association (AKITDA)</p></div>`,
+            html:
+                html ||
+                `<div style="font-family: Arial, sans-serif; max-width: 560px; margin: auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 10px;"><h2 style="color: #1e3a8a;">AKITDA Ernakulam</h2><p style="white-space: pre-line; color: #334155; line-height: 1.6;">${text}</p><hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" /><p style="color: #64748b; font-size: 12px;">All Kerala IT Dealers Association (AKITDA)</p></div>`,
+            attachments,
         });
         return true;
     } catch (error) {
@@ -89,18 +117,77 @@ export function formatMemberGreeting(
     return primary || company || "Member";
 }
 
+/**
+ * Resolves Ernakulam Committee WhatsApp numbers (President, Secretary, Treasurer)
+ * from OfficeBearer + Admin records so payment proof alerts reach the committee.
+ */
+async function resolveCommitteeContacts(): Promise<{ phones: string[]; emails: string[] }> {
+    const phoneSet = new Set<string>();
+    const emailSet = new Set<string>(["support@akitdaekm.com"]);
+
+    try {
+        const bearers = await prisma.officeBearer.findMany({
+            where: {
+                OR: [
+                    { position: { contains: "President", mode: "insensitive" } },
+                    { position: { contains: "Secretary", mode: "insensitive" } },
+                    { position: { contains: "Treasurer", mode: "insensitive" } },
+                ],
+            },
+            select: { position: true, district: true, phone: true },
+        });
+
+        for (const b of bearers) {
+            const pos = (b.position || "").trim().toLowerCase();
+            // Exclude Vice President / Joint Secretary unless they also have an admin account
+            if (pos === "president" || pos === "secretary" || pos === "treasurer") {
+                const digits = (b.phone || "").replace(/\D/g, "").slice(-10);
+                if (digits.length === 10) phoneSet.add(digits);
+            }
+        }
+
+        const admins = await prisma.admin.findMany({
+            where: {
+                OR: [
+                    { email: { contains: "akitdaekm.com", mode: "insensitive" } },
+                    { role: "SUPER_ADMIN" },
+                ],
+            },
+            select: { email: true, phone: true, whatsapp: true },
+        });
+
+        for (const a of admins) {
+            const p = (a.whatsapp || a.phone || "").replace(/\D/g, "").slice(-10);
+            if (p.length === 10) phoneSet.add(p);
+            if (a.email && a.email.toLowerCase().endsWith("@akitdaekm.com")) {
+                if (a.email.toLowerCase() === "support@akitdaekm.com") {
+                    emailSet.add(a.email.toLowerCase());
+                }
+            }
+        }
+    } catch (e) {
+        console.warn("[NotificationService] Failed resolving committee contacts:", e);
+    }
+
+    return {
+        phones: Array.from(phoneSet),
+        emails: Array.from(emailSet),
+    };
+}
+
 export const NotificationService = {
     async send(channel: NotificationChannel, payload: NotificationPayload) {
         console.log(`[NotificationService] Sending ${channel} to ${payload.to}`);
         if (channel === "WHATSAPP") {
-            return sendWhatsAppText(payload.to, payload.message);
+            return sendWhatsAppMessage(payload.to, payload.message, payload.imageBase64);
         }
         if (channel === "EMAIL") {
             return sendEmailMessage(
                 payload.to,
                 payload.subject || "AKITDA Membership Update",
                 payload.message,
-                payload.html
+                payload.html,
+                payload.attachments
             );
         }
         return true;
@@ -120,23 +207,138 @@ export const NotificationService = {
         ]);
     },
 
-    async sendApprovalNotification(name: string, phone: string, email?: string) {
-        const message = `Congratulations ${name}!\n\nYour AKITDA membership application has been APPROVED by the Committee.\n\nYou can now log in to the Member Portal at https://akitdaekm.com/login using OTP to complete your membership payment and download your documents.`;
+    async sendApprovalNotification(name: string, phone: string, email?: string, amount?: number, upiId?: string) {
+        const feeLine = amount ? `\nPayable Fee: Rs. ${amount.toLocaleString("en-IN")}${upiId ? ` (UPI ID: ${upiId})` : ""}\n` : "";
+        const message = `Congratulations ${name}!\n\nYour AKITDA membership application has been APPROVED by the Committee.${feeLine}\nPlease follow these steps to activate your membership:\n1. Log in at https://akitdaekm.com/login using OTP.\n2. Scan the QR code / open your UPI app on the dashboard to pay your membership fee.\n3. Update your 12-digit UTR number, Payer Account Name, and upload your Payment Success Screenshot on the dashboard.\n\nOnce verified, you can download your Official Receipt and Membership Certificate.`;
         await Promise.all([
             this.send("WHATSAPP", { to: phone, message }),
             email
                 ? this.send("EMAIL", {
                       to: email,
-                      subject: "AKITDA Membership Approved - Login Ready",
+                      subject: "AKITDA Application Approved - Complete Payment & Upload Screenshot",
                       message,
                   })
                 : Promise.resolve(false),
         ]);
     },
 
+    async sendPaymentUpdateReminder(opts: {
+        name: string;
+        phone: string;
+        email?: string;
+        amount: number;
+        upiId: string;
+        upiRemark: string;
+    }) {
+        const message = `Dear ${opts.name},\n\nGentle reminder from AKITDA Ernakulam: Your membership application is APPROVED.\n\n• Payable Amount: Rs. ${opts.amount.toLocaleString("en-IN")}\n• UPI ID: ${opts.upiId}\n• Reference Note: ${opts.upiRemark}\n\nIf you have not paid yet, or if you have already paid, please log in at https://akitdaekm.com/login using OTP, update your 12-digit UTR number & Payer Account Name, and upload your Payment Screenshot on the dashboard so we can verify and activate your membership.`;
+        await Promise.all([
+            this.send("WHATSAPP", { to: opts.phone, message }),
+            opts.email
+                ? this.send("EMAIL", {
+                      to: opts.email,
+                      subject: "AKITDA Membership - Update Payment & Upload Screenshot",
+                      message,
+                  })
+                : Promise.resolve(false),
+        ]);
+    },
+
+    async sendCommitteePaymentSubmittedAlert(opts: {
+        companyName: string;
+        memberGreeting: string;
+        memberMobile: string;
+        memberEmail: string;
+        amount: number;
+        memberType: string;
+        utr: string;
+        payerName: string;
+        payerPhone?: string;
+        screenshotUrl: string;
+        screenshotBuffer?: Buffer;
+        screenshotMimeType?: string;
+        screenshotFilename?: string;
+    }) {
+        const { phones, emails } = await resolveCommitteeContacts();
+        const appBase = process.env.APP_URL && !process.env.APP_URL.includes("localhost")
+            ? process.env.APP_URL
+            : "https://akitdaekm.com";
+        const fullProofLink = opts.screenshotUrl.startsWith("http")
+            ? opts.screenshotUrl
+            : opts.screenshotUrl.startsWith("data:")
+            ? `${appBase}/admin/dashboard`
+            : `${appBase}${opts.screenshotUrl}`;
+
+        const caption =
+            `💳 *AKITDA Payment Proof Submitted*\n\n` +
+            `🏢 *Firm:* ${opts.companyName}\n` +
+            `👤 *Member:* ${opts.memberGreeting}\n` +
+            `📱 *Mobile:* ${opts.memberMobile}\n` +
+            `💰 *Amount:* ₹${opts.amount.toLocaleString("en-IN")} (${opts.memberType === "NEW" ? "New Member" : "Renewal"})\n` +
+            `🔢 *UTR:* ${opts.utr}\n` +
+            `🏦 *Paid By:* ${opts.payerName}${opts.payerPhone ? ` (${opts.payerPhone})` : ""}\n` +
+            `🖼️ *Proof:* ${fullProofLink}\n\n` +
+            `Verify in Admin Panel: ${appBase}/admin/dashboard`;
+
+        const isImage = Boolean(
+            opts.screenshotBuffer &&
+            opts.screenshotMimeType &&
+            opts.screenshotMimeType.toLowerCase().startsWith("image/")
+        );
+        const imageBase64 = isImage && opts.screenshotBuffer
+            ? opts.screenshotBuffer.toString("base64")
+            : undefined;
+
+        const attachments: EmailAttachment[] = [];
+        if (opts.screenshotBuffer) {
+            attachments.push({
+                filename: opts.screenshotFilename || `payment-proof-${opts.utr}.jpg`,
+                content: opts.screenshotBuffer,
+                contentType: opts.screenshotMimeType || "application/octet-stream",
+            });
+        }
+
+        const waTasks = phones.map((phone) =>
+            this.send("WHATSAPP", {
+                to: phone,
+                message: caption,
+                imageBase64,
+            }).catch((err) => {
+                console.warn("[Committee WA Alert Error]:", phone, err);
+                return false;
+            })
+        );
+
+        const emailTasks = emails.map((to) =>
+            this.send("EMAIL", {
+                to,
+                subject: `AKITDA Payment Proof: ${opts.companyName} - Rs. ${opts.amount} (UTR: ${opts.utr})`,
+                message: caption.replace(/\*/g, ""),
+                attachments,
+            }).catch((err) => {
+                console.warn("[Committee Email Alert Error]:", to, err);
+                return false;
+            })
+        );
+
+        // Also send receipt-of-proof acknowledgement to the member
+        const memberAck = `Dear ${opts.memberGreeting},\n\nWe have received your AKITDA payment proof:\n• Amount: Rs. ${opts.amount.toLocaleString("en-IN")}\n• UTR: ${opts.utr}\n• Paid By: ${opts.payerName}\n\nOur committee has been notified and will activate your membership shortly after bank verification.`;
+        const ackTasks = [
+            this.send("WHATSAPP", { to: opts.memberMobile, message: memberAck }).catch(() => false),
+            opts.memberEmail
+                ? this.send("EMAIL", {
+                      to: opts.memberEmail,
+                      subject: "AKITDA Payment Proof Received - Pending Verification",
+                      message: memberAck,
+                  }).catch(() => false)
+                : Promise.resolve(false),
+        ];
+
+        await Promise.all([...waTasks, ...emailTasks, ...ackTasks]);
+    },
+
     async sendActivationNotification(name: string, phone: string, email?: string, membershipId?: string) {
         const idText = membershipId ? ` (Membership ID: ${membershipId})` : "";
-        const message = `Dear ${name},\n\nYour AKITDA Membership${idText} is now ACTIVE! You can log in at https://akitdaekm.com/login using OTP to download your Membership Certificate.`;
+        const message = `Dear ${name},\n\nYour AKITDA Membership${idText} is now ACTIVE! You can log in at https://akitdaekm.com/login using OTP to download your Receipt and Membership Certificate.`;
         await Promise.all([
             this.send("WHATSAPP", { to: phone, message }),
             email

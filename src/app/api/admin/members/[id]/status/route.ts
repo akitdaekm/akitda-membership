@@ -5,6 +5,7 @@ import { getAuthedAdmin } from "@/lib/admin-auth";
 import { NotificationService, formatMemberGreeting } from "@/lib/notifications";
 import { getFinancialYear } from "@/lib/financial-year";
 import { generateNextMembershipId } from "@/lib/membership-id";
+import { getPaymentSettings } from "@/lib/payment-settings";
 
 export async function PUT(
     request: Request,
@@ -153,13 +154,17 @@ export async function PUT(
             include: { partners: { orderBy: { id: "asc" }, take: 1 } },
         });
 
-        // Send Approval Notification (WhatsApp & Email) when newly approved
+        // Send Approval Notification (WhatsApp & Email) with payment + screenshot instructions when newly approved
         if (member.status === "APPROVED" && !wasAlreadyApprovedOrActive) {
             try {
+                const paySettings = await getPaymentSettings();
+                const amount = member.memberType === "NEW" ? 3776 : 1416;
                 await NotificationService.sendApprovalNotification(
                     formatMemberGreeting(member.partners?.[0]?.name, member.companyName),
                     member.primaryMobile,
-                    member.primaryEmail
+                    member.primaryEmail,
+                    amount,
+                    paySettings.upiId
                 );
             } catch (notifyErr) {
                 console.warn("Approval notification failed:", notifyErr);

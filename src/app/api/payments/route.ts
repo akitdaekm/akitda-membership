@@ -5,6 +5,7 @@ import { jwtVerify } from "jose";
 import { saveUploadedFile } from "@/lib/upload";
 import { getFinancialYear } from "@/lib/financial-year";
 import { buildUpiRemark } from "@/lib/payment-settings";
+import { NotificationService, formatMemberGreeting } from "@/lib/notifications";
 
 const ALLOWED_PROOF_TYPES = [
     "image/jpeg",
@@ -53,7 +54,10 @@ export async function POST(request: Request) {
         const { payload } = await jwtVerify(tokenValue, secret);
         const memberId = payload.id as string;
 
-        const member = await prisma.member.findUnique({ where: { id: memberId } });
+        const member = await prisma.member.findUnique({
+            where: { id: memberId },
+            include: { partners: { orderBy: { id: "asc" }, take: 1 } },
+        });
         if (!member) {
             return NextResponse.json({ message: "Member not found" }, { status: 404 });
         }
@@ -133,7 +137,6 @@ export async function POST(request: Request) {
             );
         }
 
-        // Check if committee requested a specific custom amount via Send Payment Link
         const awaitingRequest = await prisma.payment.findFirst({
             where: { memberId, status: "AWAITING_PAYMENT" },
             orderBy: { createdAt: "desc" },
@@ -146,6 +149,7 @@ export async function POST(request: Request) {
                 ? 3776
                 : 1416;
 
+        const screenshotBuffer = Buffer.from(await screenshot.arrayBuffer());
         const screenshotUrl = await saveUploadedFile(
             screenshot,
             "uploads/payments",
@@ -173,7 +177,6 @@ export async function POST(request: Request) {
             submittedAt: new Date().toISOString(),
         });
 
-        // Clean up any AWAITING_PAYMENT placeholder rows now that real proof is submitted
         await prisma.payment.updateMany({
             where: { memberId, status: "AWAITING_PAYMENT" },
             data: { status: "CANCELLED" },
@@ -196,8 +199,30 @@ export async function POST(request: Request) {
             data: { status: "PAYMENT_PENDING" },
         });
 
+        // Notify President, Secretary, Treasurer & support@akitdaekm.com with payment details + screenshot
+        try {
+            const memberGreeting = formatMemberGreeting(member.partners?.[0]?.name, member.companyName);
+            await NotificationService.sendCommitteePaymentSubmittedAlert({
+                companyName: member.companyName,
+                memberGreeting,
+                memberMobile: member.primaryMobile,
+                memberEmail: member.primaryEmail,
+                amount: payableAmount,
+                memberType: member.memberType,
+                utr: cleanUtr,
+                payerName,
+                payerPhone: payerPhone || undefined,
+                screenshotUrl,
+                screenshotBuffer,
+                screenshotMimeType: screenshot.type || "image/jpeg",
+                screenshotFilename: screenshot.name || `payment-proof-${cleanUtr}.jpg`,
+            });
+        } catch (notifyErr) {
+            console.warn("Committee payment alert failed:", notifyErr);
+        }
+
         return NextResponse.json({
-            message: "Payment proof submitted successfully! Our committee will verify it against the bank statement.",
+            message: "Payment proof submitted successfully! Our committee has been notified and will verify it against the bank statement.",
             paymentId: payment.id,
         });
     } catch (error) {
