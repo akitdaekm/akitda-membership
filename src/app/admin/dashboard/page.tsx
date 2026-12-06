@@ -1181,7 +1181,24 @@ export default function AdminDashboard() {
                                                                 </Button>
                                                             )}
 
-                                                            {member.status !== "REJECTED" && (
+                                                            {member.status === "REJECTED" && (
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    className="border-emerald-600/60 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-800 hover:text-white w-full text-xs"
+                                                                    onClick={async () => {
+                                                                        if (!confirm(`Restore ${member.companyName}? It will return to its previous state (Active if already paid).`)) return;
+                                                                        const res = await fetch(`/api/admin/members/${member.id}/restore`, { method: "PUT" });
+                                                                        const data = await res.json();
+                                                                        alert(data.message);
+                                                                        if (res.ok) fetchMembers();
+                                                                    }}
+                                                                >
+                                                                    ↩️ Restore Member
+                                                                </Button>
+                                                            )}
+
+                                                            {member.status !== "REJECTED" && member.status !== "ACTIVE" && (
                                                                 <Button
                                                                     size="sm"
                                                                     variant="outline"
