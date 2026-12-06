@@ -98,11 +98,14 @@ export default function MemberDashboard() {
     const assignedPayment = member?.payments?.find(
         (pm: any) => (pm.status === "AWAITING_PAYMENT" || pm.status === "DECLINED") && Number(pm.amount) > 0
     );
-    const hasAssignedFee = Boolean(assignedPayment);
-    const payableAmount = hasAssignedFee ? Number(assignedPayment.amount) : 0;
+    const payableAmount = assignedPayment
+        ? Number(assignedPayment.amount)
+        : member?.memberType === "EXISTING"
+        ? 1416
+        : 3776;
 
     useEffect(() => {
-        if (!member || member.status !== "APPROVED" || !hasAssignedFee || payableAmount <= 0) {
+        if (!member || member.status !== "APPROVED" || payableAmount <= 0) {
             setUpiQrDataUrl("");
             setUpiUriState("");
             return;
@@ -120,7 +123,7 @@ export default function MemberDashboard() {
         QRCode.toDataURL(uri, { width: 200, margin: 1 })
             .then((url: string) => setUpiQrDataUrl(url))
             .catch(() => setUpiQrDataUrl(""));
-    }, [member, paySettings.upiId, paySettings.payeeName, hasAssignedFee, payableAmount]);
+    }, [member, paySettings.upiId, paySettings.payeeName, payableAmount]);
 
     // Address Update States
     const [showAddressModal, setShowAddressModal] = useState(false);
@@ -778,22 +781,8 @@ export default function MemberDashboard() {
                             </CardContent>
                         </Card>
 
-                        {/* APPROVED STATE - WAITS FOR PST TO ASSIGN FEE, THEN UNLOCKS QR + PROOF UPLOAD */}
-                        {member.status === "APPROVED" && !hasAssignedFee && (
-                            <Card className="border-blue-900 bg-[#0f172a] shadow-md border-t-4 border-t-blue-500">
-                                <CardContent className="pt-8 pb-8 flex flex-col items-center text-center">
-                                    <div className="h-16 w-16 bg-blue-500/20 rounded-full flex items-center justify-center text-blue-400 mb-4">
-                                        <CheckCircle className="h-8 w-8" />
-                                    </div>
-                                    <h3 className="text-xl font-bold text-blue-400 mb-2">Application Approved — Fee Confirmation in Progress</h3>
-                                    <p className="text-blue-200/80 max-w-lg text-sm leading-relaxed">
-                                        Your membership application has been approved by the AKITDA Committee. Our committee (President / Secretary / Treasurer) is confirming your fee category and will send your payable fee details to your WhatsApp &amp; Email shortly.
-                                    </p>
-                                </CardContent>
-                            </Card>
-                        )}
-
-                        {member.status === "APPROVED" && hasAssignedFee && (() => {
+                        {/* APPROVED STATE - AUTOMATICALLY SHOWS PAYMENT DETAILS ON LOGIN */}
+                        {member.status === "APPROVED" && (() => {
                             const latestDeclined = member.payments?.[0]?.status === "DECLINED" ? member.payments[0] : null;
                             let declineReason = "";
                             if (latestDeclined?.breakdown) {

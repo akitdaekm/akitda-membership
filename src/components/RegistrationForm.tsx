@@ -199,7 +199,7 @@ export function RegistrationForm() {
                             control={form.control}
                             name="companyName"
                             render={({ field }) => (
-                                <FormItem className="md:col-span-2">
+                                <FormItem>
                                     <FormLabel>Company Name</FormLabel>
                                     <FormControl>
                                         <Input placeholder="Tech Solutions" {...field} />
@@ -227,6 +227,28 @@ export function RegistrationForm() {
                                                     {type}
                                                 </SelectItem>
                                             ))}
+                                        </SelectContent>
+                                    </Select>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+
+                        <FormField
+                            control={form.control}
+                            name="memberType"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Membership Type</FormLabel>
+                                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                        <FormControl>
+                                            <SelectTrigger>
+                                                <SelectValue placeholder="Select membership type" />
+                                            </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                            <SelectItem value="NEW">New Member</SelectItem>
+                                            <SelectItem value="EXISTING">Existing Member</SelectItem>
                                         </SelectContent>
                                     </Select>
                                     <FormMessage />

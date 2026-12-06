@@ -52,19 +52,10 @@ export async function POST(request: Request) {
             const assigned = member.payments?.find(
                 (p) => (p.status === "AWAITING_PAYMENT" || p.status === "DECLINED" || p.status === "PENDING") && p.amount > 0
             );
-            if (!assigned) {
-                return NextResponse.json(
-                    {
-                        message:
-                            "Please click 'Set Fee & Send Msg' first to select New (₹3,776) or Renewal (₹1,416) for this member.",
-                    },
-                    { status: 400 }
-                );
-            }
             recipientName = formatMemberGreeting(member.partners?.[0]?.name, member.companyName);
             phone = member.primaryMobile;
             email = member.primaryEmail;
-            amount = assigned.amount;
+            amount = assigned ? assigned.amount : member.memberType === "EXISTING" ? 1416 : 3776;
             remark = buildUpiRemark(member.primaryMobile, member.companyName);
             directPayUrl = `${appBase}/pay/${memberId}?open=1`;
         } else {

@@ -834,7 +834,40 @@ export default function AdminDashboard() {
                                             filteredMembers.map((member) => (
                                                 <TableRow key={member.id} className="border-slate-800 hover:bg-slate-800/40">
                                                     <TableCell className="font-medium text-slate-200 whitespace-normal break-words max-w-[200px]">{member.companyName}</TableCell>
-                                                    <TableCell className="text-slate-300 whitespace-normal">{member.companyType}</TableCell>
+                                                    <TableCell className="text-slate-300 whitespace-normal">
+                                                        <div>{member.companyType}</div>
+                                                        <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                                                            <span
+                                                                className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded border ${
+                                                                    member.memberType === "EXISTING"
+                                                                        ? "bg-amber-950/50 text-amber-300 border-amber-700/60"
+                                                                        : "bg-blue-950/50 text-blue-300 border-blue-700/60"
+                                                                }`}
+                                                            >
+                                                                {member.memberType === "EXISTING" ? "EXISTING (₹1,416)" : "NEW (₹3,776)"}
+                                                            </span>
+                                                            {member.status !== "ACTIVE" && member.status !== "REJECTED" && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="text-[10px] text-slate-400 hover:text-white underline"
+                                                                    onClick={async () => {
+                                                                        const targetType = member.memberType === "EXISTING" ? "NEW" : "EXISTING";
+                                                                        const targetFee = targetType === "EXISTING" ? "₹1,416" : "₹3,776";
+                                                                        if (!confirm(`Change ${member.companyName} to ${targetType} (${targetFee})?`)) return;
+                                                                        const res = await fetch(`/api/admin/members/${member.id}/status`, {
+                                                                            method: "PUT",
+                                                                            headers: { "Content-Type": "application/json" },
+                                                                            body: JSON.stringify({ memberType: targetType }),
+                                                                        });
+                                                                        if (res.ok) fetchMembers();
+                                                                        else alert((await res.json()).message);
+                                                                    }}
+                                                                >
+                                                                    ⇄ Switch
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </TableCell>
                                                     <TableCell className="whitespace-normal break-words max-w-[260px]">
                                                         <div className="font-medium text-slate-200">{member.primaryMobile}</div>
                                                         <div className="text-sm text-slate-400">{member.primaryEmail}</div>
@@ -1058,90 +1091,24 @@ export default function AdminDashboard() {
                                                                 </Button>
                                                             )}
 
-                                                            {(member.status === "APPROVED" || member.status === "PAYMENT_PENDING") && (() => {
-                                                                const assignedFee = member.payments?.find(
-                                                                    (p: any) => (p.status === "AWAITING_PAYMENT" || p.status === "DECLINED") && Number(p.amount) > 0
-                                                                );
-                                                                return (
-                                                                    <>
-                                                                        {member.status === "APPROVED" && (
-                                                                            assignedFee ? (
-                                                                                <div className="w-full text-[11px] font-semibold text-emerald-300 bg-emerald-950/40 border border-emerald-700/50 rounded px-2 py-1 text-center">
-                                                                                    ✅ Fee Sent: ₹{Number(assignedFee.amount).toLocaleString("en-IN")}
-                                                                                </div>
-                                                                            ) : (
-                                                                                <div className="w-full text-[11px] font-semibold text-amber-300 bg-amber-950/40 border border-amber-700/50 rounded px-2 py-1 text-center">
-                                                                                    ⏳ Select Fee to Send Msg
-                                                                                </div>
-                                                                            )
-                                                                        )}
-                                                                        <Button
-                                                                            size="sm"
-                                                                            variant="outline"
-                                                                            className="border-blue-600/60 bg-blue-950/40 text-blue-200 hover:bg-blue-700 hover:text-white w-full text-xs font-semibold"
-                                                                            onClick={() => {
-                                                                                const existingAmt = assignedFee ? Number(assignedFee.amount) : null;
-                                                                                const defaultType =
-                                                                                    existingAmt === 1416
-                                                                                        ? "RENEWAL"
-                                                                                        : existingAmt === 3776
-                                                                                        ? "NEW"
-                                                                                        : member.memberType === "EXISTING"
-                                                                                        ? "RENEWAL"
-                                                                                        : "RENEWAL";
-                                                                                setPaymentLinkMember(member);
-                                                                                setPaymentFeeType(defaultType);
-                                                                                setPaymentAmount(
-                                                                                    existingAmt
-                                                                                        ? String(existingAmt)
-                                                                                        : defaultType === "RENEWAL"
-                                                                                        ? "1416"
-                                                                                        : "3776"
-                                                                                );
-                                                                                setCustomPaymentUrl("");
-                                                                            }}
-                                                                        >
-                                                                            {assignedFee ? `Change / Resend Fee (₹${assignedFee.amount})` : "💳 Set Fee & Send Msg"}
-                                                                        </Button>
-                                                                        {member.status === "APPROVED" && assignedFee && (
-                                                                            <Button
-                                                                                size="sm"
-                                                                                variant="outline"
-                                                                                className="border-indigo-600/60 bg-indigo-950/30 text-indigo-300 hover:bg-indigo-800 hover:text-white w-full text-xs"
-                                                                                onClick={async () => {
-                                                                                    if (!confirm(`Send WhatsApp & Email reminder (₹${assignedFee.amount}) to ${member.companyName} asking them to update payment details & upload screenshot?`)) return;
-                                                                                    const res = await fetch(`/api/admin/members/${member.id}/payment-reminder`, { method: "POST" });
-                                                                                    const data = await res.json();
-                                                                                    alert(data.message || (res.ok ? "Reminder sent!" : "Failed to send reminder."));
-                                                                                }}
-                                                                            >
-                                                                                Remind: Pay &amp; Screenshot
-                                                                            </Button>
-                                                                        )}
-                                                                        {(assignedFee || member.status === "PAYMENT_PENDING") && (
-                                                                            <Button
-                                                                                size="sm"
-                                                                                variant="outline"
-                                                                                className="border-teal-600/60 bg-teal-950/30 text-teal-300 hover:bg-teal-800 hover:text-white w-full text-xs"
-                                                                                onClick={async () => {
-                                                                                    if (!confirm(`Send official SBI Bank Account & UPI details to ${member.companyName} (${member.primaryMobile} / ${member.primaryEmail}) via WhatsApp & Email?`)) return;
-                                                                                    const res = await fetch("/api/admin/share-bank-details", {
-                                                                                        method: "POST",
-                                                                                        headers: { "Content-Type": "application/json" },
-                                                                                        body: JSON.stringify({ memberId: member.id }),
-                                                                                    });
-                                                                                    const data = await res.json();
-                                                                                    alert(data.message || (res.ok ? "Bank details sent!" : "Failed to send bank details."));
-                                                                                }}
-                                                                            >
-                                                                                🏦 Share Bank Details
-                                                                            </Button>
-                                                                        )}
-                                                                    </>
-                                                                );
-                                                            })()}
+                                                            {member.status === "APPROVED" && (
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    className="border-blue-600/60 bg-blue-950/40 text-blue-200 hover:bg-blue-700 hover:text-white w-full text-xs"
+                                                                    onClick={() => {
+                                                                        const defaultType = member.memberType === "EXISTING" ? "RENEWAL" : "NEW";
+                                                                        setPaymentLinkMember(member);
+                                                                        setPaymentFeeType(defaultType);
+                                                                        setPaymentAmount(defaultType === "RENEWAL" ? "1416" : "3776");
+                                                                        setCustomPaymentUrl("");
+                                                                    }}
+                                                                >
+                                                                    📩 Resend Payment Msg
+                                                                </Button>
+                                                            )}
 
-                                                            {member.status !== "ACTIVE" && member.status !== "REJECTED" && (
+                                                            {member.memberType === "EXISTING" && member.status !== "ACTIVE" && member.status !== "REJECTED" && (
                                                                 <Button
                                                                     size="sm"
                                                                     variant="outline"
@@ -1158,26 +1125,6 @@ export default function AdminDashboard() {
                                                                     }}
                                                                 >
                                                                     Existing Paid (Activate)
-                                                                </Button>
-                                                            )}
-
-                                                            {member.memberType === "NEW" && member.status !== "ACTIVE" && member.status !== "REJECTED" && (
-                                                                <Button
-                                                                    size="sm"
-                                                                    variant="outline"
-                                                                    className="border-amber-700/60 bg-amber-950/30 text-amber-300 hover:bg-amber-800 hover:text-white w-full text-xs"
-                                                                    onClick={async () => {
-                                                                        if (!confirm(`Switch ${member.companyName} to EXISTING (Renewal ₹1,416)?`)) return;
-                                                                        const res = await fetch(`/api/admin/members/${member.id}/status`, {
-                                                                            method: "PUT",
-                                                                            headers: { "Content-Type": "application/json" },
-                                                                            body: JSON.stringify({ memberType: "EXISTING" }),
-                                                                        });
-                                                                        if (res.ok) fetchMembers();
-                                                                        else alert((await res.json()).message);
-                                                                    }}
-                                                                >
-                                                                    Set Renewal (₹1,416)
                                                                 </Button>
                                                             )}
 

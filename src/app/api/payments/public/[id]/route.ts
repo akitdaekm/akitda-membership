@@ -48,6 +48,7 @@ export async function GET(
                 district: true,
                 unit: true,
                 status: true,
+                memberType: true,
                 primaryMobile: true,
                 payments: {
                     orderBy: { createdAt: "desc" },
@@ -97,17 +98,24 @@ export async function GET(
             feeLabel = "New Membership Fee (Admission + Annual + GST)";
         }
 
-        const payableAmount = assigned ? Number(assigned.amount) : 0;
+        const payableAmount = assigned
+            ? Number(assigned.amount)
+            : member.memberType === "EXISTING"
+            ? 1416
+            : 3776;
+        if (!assigned) {
+            feeLabel =
+                member.memberType === "EXISTING"
+                    ? "Annual Renewal Fee (including GST)"
+                    : "New Membership Fee (Admission + Annual + GST)";
+        }
         const upiRemark = buildUpiRemark(member.primaryMobile, member.companyName);
-        const upiUri =
-            payableAmount > 0
-                ? buildUpiUri({
-                      upiId: paySettings.upiId,
-                      payeeName: paySettings.payeeName,
-                      amount: payableAmount,
-                      remark: upiRemark,
-                  })
-                : "";
+        const upiUri = buildUpiUri({
+            upiId: paySettings.upiId,
+            payeeName: paySettings.payeeName,
+            amount: payableAmount,
+            remark: upiRemark,
+        });
 
         return NextResponse.json({
             id: member.id,
@@ -115,7 +123,7 @@ export async function GET(
             district: member.district,
             unit: member.unit,
             status: member.status,
-            hasAssignedFee: Boolean(assigned && payableAmount > 0),
+            hasAssignedFee: true,
             payableAmount,
             feeLabel,
             upiRemark,
@@ -167,13 +175,6 @@ export async function POST(
             where: { memberId, status: { in: ["AWAITING_PAYMENT", "DECLINED"] }, amount: { gt: 0 } },
             orderBy: { createdAt: "desc" },
         });
-
-        if (!awaitingRequest) {
-            return NextResponse.json(
-                { message: "Our committee is confirming your fee amount. Please wait for your fee confirmation message." },
-                { status: 400 }
-            );
-        }
 
         const contentType = request.headers.get("content-type") || "";
         if (!contentType.includes("multipart/form-data")) {
@@ -243,7 +244,11 @@ export async function POST(
             );
         }
 
-        const payableAmount = awaitingRequest.amount;
+        const payableAmount = awaitingRequest
+            ? awaitingRequest.amount
+            : member.memberType === "EXISTING"
+            ? 1416
+            : 3776;
         const screenshotBuffer = Buffer.from(await screenshot.arrayBuffer());
         const screenshotUrl = await saveUploadedFile(
             screenshot,
@@ -255,7 +260,7 @@ export async function POST(
         const upiRemark = buildUpiRemark(member.primaryMobile, member.companyName);
 
         let priorMeta: Record<string, unknown> = {};
-        if (awaitingRequest.breakdown) {
+        if (awaitingRequest?.breakdown) {
             try {
                 priorMeta = JSON.parse(awaitingRequest.breakdown);
             } catch {

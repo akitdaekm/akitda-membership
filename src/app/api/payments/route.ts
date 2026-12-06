@@ -153,14 +153,11 @@ export async function POST(request: Request) {
             orderBy: { createdAt: "desc" },
         });
 
-        if (!awaitingRequest) {
-            return NextResponse.json(
-                { message: "Our committee is confirming your fee category. Please submit payment once you receive your fee message." },
-                { status: 400 }
-            );
-        }
-
-        const payableAmount = awaitingRequest.amount;
+        const payableAmount = awaitingRequest
+            ? awaitingRequest.amount
+            : member.memberType === "EXISTING"
+            ? 1416
+            : 3776;
 
         const screenshotBuffer = Buffer.from(await screenshot.arrayBuffer());
         const screenshotUrl = await saveUploadedFile(
