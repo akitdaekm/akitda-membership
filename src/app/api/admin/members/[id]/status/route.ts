@@ -55,7 +55,7 @@ async function dispatchApprovedPaymentDetails(member: {
             : "https://akitdaekm.com";
     const directPayUrl = `${appBase}/pay/${member.id}?open=1`;
 
-    const qrBuffer = await QRCode.toBuffer(upiLink, { width: 420, margin: 2 });
+    const qrBuffer = await QRCode.toBuffer(upiLink, { width: 280, margin: 1 });
     const qrBase64 = qrBuffer.toString("base64");
 
     const recipientName = formatMemberGreeting(member.partners?.[0]?.name, member.companyName);
@@ -284,11 +284,9 @@ export async function PUT(
         // When newly approved by Admin/PST, automatically unlock & send exact payment details
         // (Rs. 3,776 for NEW, Rs. 1,416 for EXISTING) via WhatsApp QR + Email + Dashboard!
         if (member.status === "APPROVED" && !wasAlreadyApprovedOrActive) {
-            try {
-                await dispatchApprovedPaymentDetails(member);
-            } catch (notifyErr) {
+            void dispatchApprovedPaymentDetails(member).catch((notifyErr) => {
                 console.warn("Auto payment details notification failed:", notifyErr);
-            }
+            });
         }
 
         return NextResponse.json({ member });

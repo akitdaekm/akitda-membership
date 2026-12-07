@@ -138,6 +138,39 @@ export default function AdminDashboard() {
         amount: "1416",
     });
     const [sendingQuickShare, setSendingQuickShare] = useState(false);
+    const [waHealth, setWaHealth] = useState<{
+        checked: boolean;
+        connected: boolean;
+        account?: string | null;
+        latencyMs?: number;
+        error?: string;
+    }>({ checked: false, connected: false });
+    const [waTestPhone, setWaTestPhone] = useState("");
+    const [testingWa, setTestingWa] = useState(false);
+    const [exportPasswords, setExportPasswords] = useState<Record<string, string>>({
+        "support@akitdaekm.com": "",
+        "president@akitdaekm.com": "",
+        "secretary@akitdaekm.com": "",
+        "treasurer@akitdaekm.com": "",
+    });
+    const [exportingAccounts, setExportingAccounts] = useState(false);
+
+    async function checkWhatsAppStatus() {
+        try {
+            const res = await fetch("/api/admin/whatsapp-status", { cache: "no-store" });
+            if (res.ok) {
+                const d = await res.json();
+                setWaHealth({
+                    checked: true,
+                    connected: Boolean(d.connected),
+                    account: d.account,
+                    latencyMs: d.latencyMs,
+                });
+            }
+        } catch {
+            setWaHealth({ checked: true, connected: false, error: "Could not reach status endpoint" });
+        }
+    }
 
     useEffect(() => {
         fetch("/api/settings/documents")
@@ -1947,6 +1980,193 @@ export default function AdminDashboard() {
                                                 }}
                                             >
                                                 {sendingQuickShare ? "Sending..." : "Send Bank Details on WhatsApp & Email"}
+                                            </Button>
+                                        </div>
+                                    </CardContent>
+                                </Card>
+
+                                <Card className="border-emerald-900/60 bg-slate-900 shadow-xl">
+                                    <CardHeader className="border-b border-slate-800 bg-slate-950/50">
+                                        <CardTitle className="text-emerald-400 flex items-center gap-2">
+                                            🔐 Local Master Accounts &amp; Password Backup (.xlsx)
+                                        </CardTitle>
+                                        <p className="text-xs text-slate-400">
+                                            Save a complete Excel file to your computer containing all Admin emails, Office Bearers, Bank/UPI info, and Member phones &amp; emails (OTP login). Optionally set new Admin passwords below to include them directly in your downloaded local Excel file (passwords are never stored in plain text on the server).
+                                        </p>
+                                    </CardHeader>
+                                    <CardContent className="p-6 space-y-4">
+                                        <div className="flex flex-wrap gap-2">
+                                            <Button
+                                                type="button"
+                                                className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+                                                onClick={() => {
+                                                    window.location.href = "/api/admin/system/accounts-export";
+                                                }}
+                                            >
+                                                <Download className="mr-2 h-4 w-4" /> Download Master Accounts &amp; Contacts (.xlsx)
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                className="border-slate-700 text-slate-200 hover:bg-slate-800 text-xs"
+                                                onClick={() => {
+                                                    const gen = () => "Akitda#" + Math.floor(100000 + Math.random() * 900000);
+                                                    setExportPasswords({
+                                                        "support@akitdaekm.com": gen(),
+                                                        "president@akitdaekm.com": gen(),
+                                                        "secretary@akitdaekm.com": gen(),
+                                                        "treasurer@akitdaekm.com": gen(),
+                                                    });
+                                                }}
+                                            >
+                                                🎲 Fill Suggested Passwords
+                                            </Button>
+                                        </div>
+
+                                        <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                                            <div className="text-xs font-semibold text-slate-300">
+                                                Optional: Set New Admin Passwords &amp; Save Copy to Your PC
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                                {Object.keys(exportPasswords).map((emailKey) => (
+                                                    <div key={emailKey} className="space-y-1">
+                                                        <Label className="text-[11px] text-slate-400 font-mono">{emailKey}</Label>
+                                                        <Input
+                                                            type="text"
+                                                            value={exportPasswords[emailKey]}
+                                                            onChange={(e) =>
+                                                                setExportPasswords((prev) => ({
+                                                                    ...prev,
+                                                                    [emailKey]: e.target.value,
+                                                                }))
+                                                            }
+                                                            placeholder="Leave blank to keep current password"
+                                                            className="bg-slate-950 border-slate-800 text-white font-mono text-xs h-8"
+                                                        />
+                                                    </div>
+                                                ))}
+                                            </div>
+                                            <Button
+                                                type="button"
+                                                disabled={exportingAccounts}
+                                                className="bg-blue-600 hover:bg-blue-500 text-white text-xs"
+                                                onClick={async () => {
+                                                    const hasAny = Object.values(exportPasswords).some((v) => v.trim().length > 0);
+                                                    if (hasAny && !confirm("Update the entered Admin password(s) and download the updated Excel file to your computer?")) {
+                                                        return;
+                                                    }
+                                                    setExportingAccounts(true);
+                                                    try {
+                                                        const res = await fetch("/api/admin/system/accounts-export", {
+                                                            method: "POST",
+                                                            headers: { "Content-Type": "application/json" },
+                                                            body: JSON.stringify({ passwords: exportPasswords }),
+                                                        });
+                                                        if (!res.ok) {
+                                                            const err = await res.json().catch(() => ({}));
+                                                            alert(err.message || "Failed to update and export.");
+                                                            return;
+                                                        }
+                                                        const blob = await res.blob();
+                                                        const url = URL.createObjectURL(blob);
+                                                        const a = document.createElement("a");
+                                                        a.href = url;
+                                                        a.download = `AKITDA_Master_Accounts_${new Date().toISOString().slice(0, 10)}.xlsx`;
+                                                        document.body.appendChild(a);
+                                                        a.click();
+                                                        a.remove();
+                                                        URL.revokeObjectURL(url);
+                                                        setExportPasswords({
+                                                            "support@akitdaekm.com": "",
+                                                            "president@akitdaekm.com": "",
+                                                            "secretary@akitdaekm.com": "",
+                                                            "treasurer@akitdaekm.com": "",
+                                                        });
+                                                    } catch {
+                                                        alert("Failed to download accounts sheet.");
+                                                    } finally {
+                                                        setExportingAccounts(false);
+                                                    }
+                                                }}
+                                            >
+                                                {exportingAccounts ? "Saving & Downloading..." : "Save Entered Passwords & Download Local Excel"}
+                                            </Button>
+                                        </div>
+                                    </CardContent>
+                                </Card>
+
+                                <Card className="border-slate-800 bg-slate-900 shadow-xl">
+                                    <CardHeader className="border-b border-slate-800 bg-slate-950/50">
+                                        <CardTitle className="text-white flex items-center justify-between gap-2">
+                                            <span>📲 WhatsApp Gateway Status &amp; Speed Test</span>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                className="border-slate-700 text-slate-200 text-xs h-7"
+                                                onClick={checkWhatsAppStatus}
+                                            >
+                                                Check Live Status
+                                            </Button>
+                                        </CardTitle>
+                                        <p className="text-xs text-slate-400">
+                                            Verify whether the Baileys WhatsApp server (used for all post-OTP notifications &amp; QR messages) is connected and fast.
+                                        </p>
+                                    </CardHeader>
+                                    <CardContent className="p-6 space-y-4">
+                                        {waHealth.checked ? (
+                                            <div
+                                                className={`p-3 rounded-lg border text-xs ${
+                                                    waHealth.connected
+                                                        ? "bg-emerald-950/40 border-emerald-700/60 text-emerald-200"
+                                                        : "bg-amber-950/40 border-amber-700/60 text-amber-200"
+                                                }`}
+                                            >
+                                                <div>
+                                                    Status:{" "}
+                                                    <strong>
+                                                        {waHealth.connected ? "Connected & Ready ✅" : "Disconnected / Needs QR Scan ⚠️"}
+                                                    </strong>
+                                                </div>
+                                                {waHealth.account && <div>Linked Account: <span className="font-mono">{waHealth.account}</span></div>}
+                                                {waHealth.latencyMs !== undefined && <div>Gateway Ping: <span className="font-mono">{waHealth.latencyMs} ms</span></div>}
+                                            </div>
+                                        ) : (
+                                            <div className="text-xs text-slate-400">
+                                                Click <strong>Check Live Status</strong> above to inspect the WhatsApp gateway connection.
+                                            </div>
+                                        )}
+
+                                        <div className="flex flex-col sm:flex-row gap-2">
+                                            <Input
+                                                value={waTestPhone}
+                                                onChange={(e) => setWaTestPhone(e.target.value)}
+                                                placeholder="Enter 10-digit WhatsApp mobile to test"
+                                                className="bg-slate-950 border-slate-800 text-white font-mono text-xs"
+                                            />
+                                            <Button
+                                                type="button"
+                                                disabled={testingWa}
+                                                className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs shrink-0"
+                                                onClick={async () => {
+                                                    setTestingWa(true);
+                                                    try {
+                                                        const res = await fetch("/api/admin/whatsapp-status", {
+                                                            method: "POST",
+                                                            headers: { "Content-Type": "application/json" },
+                                                            body: JSON.stringify({ phone: waTestPhone }),
+                                                        });
+                                                        const d = await res.json();
+                                                        alert(d.message || "Done");
+                                                        checkWhatsAppStatus();
+                                                    } catch {
+                                                        alert("Test request failed.");
+                                                    } finally {
+                                                        setTestingWa(false);
+                                                    }
+                                                }}
+                                            >
+                                                {testingWa ? "Sending..." : "Send Test WhatsApp"}
                                             </Button>
                                         </div>
                                     </CardContent>

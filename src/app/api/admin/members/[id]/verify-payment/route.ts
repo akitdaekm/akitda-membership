@@ -108,18 +108,18 @@ export async function PUT(
             }
         });
 
-        // Send Notifications (non-blocking failure so DB verification still succeeds)
+        // Send Notifications in background so Verify Payment responds immediately
         if (currentMember) {
-            try {
-                const { NotificationService, formatMemberGreeting } = await import("@/lib/notifications");
-                const phone = currentMember.primaryMobile;
-                const email = currentMember.primaryEmail;
-                const name = formatMemberGreeting(currentMember.partners?.[0]?.name, currentMember.companyName);
-
-                await NotificationService.sendInvoiceNotification(name, phone, email, receiptNumber);
-            } catch (notifyErr) {
-                console.error("Post-verification notification error:", notifyErr);
-            }
+            const phone = currentMember.primaryMobile;
+            const email = currentMember.primaryEmail;
+            void import("@/lib/notifications")
+                .then(({ NotificationService, formatMemberGreeting }) => {
+                    const name = formatMemberGreeting(currentMember.partners?.[0]?.name, currentMember.companyName);
+                    return NotificationService.sendInvoiceNotification(name, phone, email, receiptNumber);
+                })
+                .catch((notifyErr) => {
+                    console.error("Post-verification notification error:", notifyErr);
+                });
         }
 
         return NextResponse.json({ message: "Payment verified successfully", receiptNumber, membershipId: newMembershipId });

@@ -100,7 +100,7 @@ export async function POST(
                 ? customLink
                 : `${appBase}/pay/${id}?open=1`;
 
-        const qrBuffer = await QRCode.toBuffer(upiLink, { width: 420, margin: 2 });
+        const qrBuffer = await QRCode.toBuffer(upiLink, { width: 280, margin: 1 });
         const qrBase64 = qrBuffer.toString("base64");
 
         const recipientName = formatMemberGreeting(member.partners?.[0]?.name, member.companyName);
@@ -154,29 +154,31 @@ export async function POST(
             </div>
         `;
 
-        await Promise.all([
-            NotificationService.send("WHATSAPP", {
-                to: member.primaryMobile,
-                message,
-                imageBase64: qrBase64,
-            }),
-            NotificationService.send("EMAIL", {
-                to: member.primaryEmail,
-                subject: `AKITDA Application Approved - Pay Rs. ${amount.toLocaleString("en-IN")}`,
-                message: message.replace(/\*/g, ""),
-                html: htmlEmail,
-                attachments: [
-                    {
-                        filename: `AKITDA_Payment_QR_${amount}.png`,
-                        content: qrBuffer,
-                        contentType: "image/png",
-                    },
-                ],
-            }),
-        ]);
+        // Await fast local WhatsApp delivery; dispatch SMTP Email in the background so UI responds in <1s
+        const waSent = await NotificationService.send("WHATSAPP", {
+            to: member.primaryMobile,
+            message,
+            imageBase64: qrBase64,
+        });
+
+        void NotificationService.send("EMAIL", {
+            to: member.primaryEmail,
+            subject: `AKITDA Application Approved - Pay Rs. ${amount.toLocaleString("en-IN")}`,
+            message: message.replace(/\*/g, ""),
+            html: htmlEmail,
+            attachments: [
+                {
+                    filename: `AKITDA_Payment_QR_${amount}.png`,
+                    content: qrBuffer,
+                    contentType: "image/png",
+                },
+            ],
+        }).catch((e) => console.warn("Background payment email error:", e));
 
         return NextResponse.json({
-            message: `Payment QR & direct pay link for Rs. ${amount.toLocaleString("en-IN")} sent to WhatsApp & Email.`,
+            message: waSent
+                ? `Payment QR & direct link for Rs. ${amount.toLocaleString("en-IN")} sent via WhatsApp (Email queued).`
+                : `Email queued for Rs. ${amount.toLocaleString("en-IN")}, but WhatsApp gateway reported disconnected — check Settings -> WhatsApp Status.`,
         });
     } catch (error) {
         console.error("Send payment link error:", error);

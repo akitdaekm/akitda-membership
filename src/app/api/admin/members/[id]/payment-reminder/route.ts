@@ -49,7 +49,7 @@ export async function POST(
             amount,
             remark: upiRemark,
         });
-        const qrBuffer = await QRCode.toBuffer(upiLink, { width: 420, margin: 2 });
+        const qrBuffer = await QRCode.toBuffer(upiLink, { width: 280, margin: 2 });
         const qrBase64 = qrBuffer.toString("base64");
 
         const appBase =
@@ -98,26 +98,25 @@ export async function POST(
             </div>
         `;
 
-        await Promise.all([
-            NotificationService.send("WHATSAPP", {
-                to: member.primaryMobile,
-                message,
-                imageBase64: qrBase64,
-            }),
-            NotificationService.send("EMAIL", {
-                to: member.primaryEmail,
-                subject: `AKITDA Reminder - Pay Rs. ${amount.toLocaleString("en-IN")} & Upload Screenshot`,
-                message: message.replace(/\*/g, ""),
-                html: htmlEmail,
-                attachments: [
-                    {
-                        filename: `AKITDA_Payment_QR_${amount}.png`,
-                        content: qrBuffer,
-                        contentType: "image/png",
-                    },
-                ],
-            }),
-        ]);
+        await NotificationService.send("WHATSAPP", {
+            to: member.primaryMobile,
+            message,
+            imageBase64: qrBase64,
+        });
+
+        void NotificationService.send("EMAIL", {
+            to: member.primaryEmail,
+            subject: `AKITDA Reminder - Pay Rs. ${amount.toLocaleString("en-IN")} & Upload Screenshot`,
+            message: message.replace(/\*/g, ""),
+            html: htmlEmail,
+            attachments: [
+                {
+                    filename: `AKITDA_Payment_QR_${amount}.png`,
+                    content: qrBuffer,
+                    contentType: "image/png",
+                },
+            ],
+        });
 
         return NextResponse.json({
             message: `Payment QR & direct link reminder (₹${amount.toLocaleString("en-IN")}) sent to ${member.companyName}.`,

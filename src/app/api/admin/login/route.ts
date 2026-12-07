@@ -3,17 +3,28 @@ import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { SignJWT } from "jose";
-import { getPermissionsForAdmin } from "@/lib/admin-auth";
+import { getJwtSecret, getPermissionsForAdmin } from "@/lib/admin-auth";
+import { checkRateLimit, clearRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
     try {
         const { email: rawEmail, password, client } = await request.json();
-        const email = typeof rawEmail === "string" ? rawEmail.trim() : rawEmail;
+        const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
 
         if (!email || !password) {
             return NextResponse.json(
                 { message: "Missing email or password" },
                 { status: 400 }
+            );
+        }
+
+        const ip = getClientIp(request);
+        const rateKey = `admin-login:${ip}:${email}`;
+        const rl = checkRateLimit(rateKey, 8, 10 * 60 * 1000);
+        if (!rl.allowed) {
+            return NextResponse.json(
+                { message: `Too many login attempts. Please wait ${Math.ceil(rl.retryAfterSec / 60)} minutes or use Forgot Password.` },
+                { status: 429 }
             );
         }
 
@@ -32,23 +43,20 @@ export async function POST(request: Request) {
 
         if (!isValid) {
             return NextResponse.json(
-                { message: "Invalid credentials", role: admin.role, emailExists: true },
+                { message: "Invalid credentials" },
                 { status: 401 }
             );
         }
 
-        // Create JWT
-        const secret = new TextEncoder().encode(
-            process.env.JWT_SECRET || "default_secret_dev_only"
-        );
+        clearRateLimit(rateKey);
+
         const isMobile = client === "mobile";
         const token = await new SignJWT({ id: admin.id, email: admin.email, role: admin.role })
             .setProtectedHeader({ alg: "HS256" })
             .setExpirationTime(isMobile ? "30d" : "24h")
-            .sign(secret);
+            .sign(getJwtSecret());
 
         if (isMobile) {
-            // Mobile app: token returned in body and used as Bearer token
             return NextResponse.json({
                 message: "Login successful",
                 token,
@@ -62,11 +70,11 @@ export async function POST(request: Request) {
             });
         }
 
-        // Set Cookie
         (await cookies()).set("admin_token", token, {
             httpOnly: true,
             secure: process.env.NODE_ENV === "production",
-            maxAge: 60 * 60 * 24, // 1 day
+            sameSite: "lax",
+            maxAge: 60 * 60 * 24,
             path: "/",
         });
 

@@ -110,6 +110,10 @@ async function startWhatsApp() {
         printQRInTerminal: false,
         auth: state,
         browser: ["AKITDA Portal", "Chrome", "1.0.0"],
+        keepAliveIntervalMs: 25000,
+        connectTimeoutMs: 30000,
+        defaultQueryTimeoutMs: 20000,
+        syncFullHistory: false,
     });
 
     sock.ev.on("creds.update", async () => {
@@ -319,7 +323,7 @@ async function saveTunnelUrlToDb(url) {
     }
 }
 
-server.listen(PORT, async () => {
+server.listen(Number(PORT), "0.0.0.0", async () => {
     console.log(`\n=======================================================`);
     console.log(`>>> AKITDA WhatsApp Server running on port ${PORT} <<<`);
     console.log(`=======================================================\n`);

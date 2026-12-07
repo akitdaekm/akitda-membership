@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getPrograms, savePrograms, ProgramItem } from "@/lib/programs";
 import { saveUploadedFile } from "@/lib/upload";
+import { getAuthedAdmin } from "@/lib/admin-auth";
 
 export async function GET() {
     try {
@@ -14,6 +15,11 @@ export async function GET() {
 
 export async function POST(request: Request) {
     try {
+        const admin = await getAuthedAdmin(request);
+        if (!admin) {
+            return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        }
+
         const formData = await request.formData();
         const title = (formData.get("title") as string)?.trim();
         const date = (formData.get("date") as string)?.trim() || "Upcoming";

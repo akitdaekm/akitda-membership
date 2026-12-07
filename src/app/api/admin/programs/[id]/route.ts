@@ -1,12 +1,18 @@
 import { NextResponse } from "next/server";
 import { getPrograms, savePrograms } from "@/lib/programs";
 import { saveUploadedFile } from "@/lib/upload";
+import { getAuthedAdmin } from "@/lib/admin-auth";
 
 export async function PUT(
     request: Request,
     context: { params: Promise<{ id: string }> }
 ) {
     try {
+        const admin = await getAuthedAdmin(request);
+        if (!admin) {
+            return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        }
+
         const { id } = await context.params;
         const formData = await request.formData();
 
@@ -61,10 +67,15 @@ export async function PUT(
 }
 
 export async function DELETE(
-    _request: Request,
+    request: Request,
     context: { params: Promise<{ id: string }> }
 ) {
     try {
+        const admin = await getAuthedAdmin(request);
+        if (!admin) {
+            return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        }
+
         const { id } = await context.params;
         const currentPrograms = await getPrograms();
         const filtered = currentPrograms.filter((p) => p.id !== id);

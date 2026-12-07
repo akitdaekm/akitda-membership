@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { saveUploadedFile } from "@/lib/upload";
+import { getAuthedAdmin } from "@/lib/admin-auth";
 
 export async function GET() {
     try {
@@ -18,6 +19,11 @@ export async function GET() {
 
 export async function POST(request: Request) {
     try {
+        const admin = await getAuthedAdmin(request);
+        if (!admin) {
+            return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        }
+
         const formData = await request.formData();
         const name = formData.get("name") as string;
         const position = formData.get("position") as string;

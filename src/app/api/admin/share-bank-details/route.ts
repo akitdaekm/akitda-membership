@@ -85,7 +85,7 @@ export async function POST(request: Request) {
                 amount,
                 remark,
             });
-            const buf = await QRCode.toBuffer(upiUri, { width: 420, margin: 2 });
+            const buf = await QRCode.toBuffer(upiUri, { width: 280, margin: 1 });
             qrBuffer = buf;
             qrBase64 = buf.toString("base64");
         }
@@ -98,43 +98,38 @@ export async function POST(request: Request) {
             `📝 *Reference:* ${remark}\n\n` +
             `👉 *Pay Directly / Upload Payment Screenshot:*\n${directPayUrl}`;
 
-        const tasks: Promise<boolean>[] = [];
         const sentChannels: string[] = [];
-
+        let waSent = true;
         if (cleanDigits.length >= 10) {
             sentChannels.push(`WhatsApp (${phone})`);
-            tasks.push(
-                NotificationService.send("WHATSAPP", {
-                    to: phone,
-                    message,
-                    imageBase64: qrBase64,
-                })
-            );
+            waSent = await NotificationService.send("WHATSAPP", {
+                to: phone,
+                message,
+                imageBase64: qrBase64,
+            });
         }
         if (email && email.includes("@")) {
             sentChannels.push(`Email (${email})`);
-            tasks.push(
-                NotificationService.send("EMAIL", {
-                    to: email,
-                    subject: "AKITDA Ernakulam - Official Bank Account, UPI & QR Details",
-                    message: message.replace(/\*/g, ""),
-                    attachments: qrBuffer
-                        ? [
-                              {
-                                  filename: `AKITDA_Payment_QR.png`,
-                                  content: qrBuffer,
-                                  contentType: "image/png",
-                              },
-                          ]
-                        : undefined,
-                })
-            );
+            void NotificationService.send("EMAIL", {
+                to: email,
+                subject: "AKITDA Ernakulam - Official Bank Account, UPI & QR Details",
+                message: message.replace(/\*/g, ""),
+                attachments: qrBuffer
+                    ? [
+                          {
+                              filename: `AKITDA_Payment_QR.png`,
+                              content: qrBuffer,
+                              contentType: "image/png",
+                          },
+                      ]
+                    : undefined,
+            }).catch((e) => console.warn("Background bank-details email error:", e));
         }
 
-        await Promise.all(tasks);
-
         return NextResponse.json({
-            message: `Bank details & QR sent via ${sentChannels.join(" & ")}.`,
+            message: waSent
+                ? `Bank details & QR sent via ${sentChannels.join(" & ")}.`
+                : `Email queued, but WhatsApp send failed — please check Settings -> WhatsApp Status.`,
         });
     } catch (error) {
         console.error("Share bank details error:", error);

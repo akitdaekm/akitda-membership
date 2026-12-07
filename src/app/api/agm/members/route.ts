@@ -1,8 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAgmAuth } from "@/lib/agm-auth";
 
 export async function GET(request: Request) {
     try {
+        const auth = await getAgmAuth(request);
+        if (!auth) {
+            return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        }
+
         const { searchParams } = new URL(request.url);
         const q = (searchParams.get("q") || "").trim();
 

@@ -68,3 +68,7 @@ baileys_auth/
 *.jks
 *.keystore
 /play-store-assets/
+
+# Local private account/contact reference exports (never commit)
+LOCAL_ACCOUNTS_*.xlsx
+*Master_Accounts*.xlsx

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { saveUploadedFile } from "@/lib/upload";
+import { getAuthedAdmin } from "@/lib/admin-auth";
 
 export async function GET() {
     try {
@@ -31,6 +32,14 @@ export async function GET() {
 
 export async function POST(req: Request) {
     try {
+        const admin = await getAuthedAdmin(req);
+        if (!admin) {
+            return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        }
+        if (admin.role !== "SUPER_ADMIN") {
+            return NextResponse.json({ message: "Only Super Admin can update official signatures and seal." }, { status: 403 });
+        }
+
         const formData = await req.formData();
         const role = formData.get("role") as string;
         const file = formData.get("file") as File;
@@ -57,8 +66,8 @@ export async function POST(req: Request) {
             url: publicUrl,
             role,
         });
-    } catch (error) {
+    } catch (error: any) {
         console.error("POST upload error:", error);
-        return NextResponse.json({ message: "Failed to upload file" }, { status: 500 });
+        return NextResponse.json({ message: error?.message || "Failed to upload file" }, { status: 500 });
     }
 }

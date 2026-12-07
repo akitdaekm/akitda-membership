@@ -11,12 +11,16 @@ export interface SmtpConfig {
 
 const SMTP_SETTING_KEY = "smtp_settings";
 
+let cachedSmtp: { config: SmtpConfig | null; expiresAt: number } | null = null;
+
 /**
- * Resolves active SMTP configuration.
- * Checks the database `Setting` table (`smtp_settings`) first so live sender updates
- * override stale server `.env` values, then falls back to environment variables.
+ * Resolves active SMTP configuration with 60s caching to avoid redundant DB lookups.
  */
 export async function resolveSmtpConfig(): Promise<SmtpConfig | null> {
+    if (cachedSmtp && cachedSmtp.expiresAt > Date.now()) {
+        return cachedSmtp.config;
+    }
+
     try {
         const record = await prisma.setting.findUnique({
             where: { key: SMTP_SETTING_KEY },
@@ -25,14 +29,18 @@ export async function resolveSmtpConfig(): Promise<SmtpConfig | null> {
             const parsed = JSON.parse(record.value);
             if (parsed.host && parsed.user && parsed.pass) {
                 const port = Number(parsed.port) || 465;
-                return {
+                const cfg: SmtpConfig = {
                     host: String(parsed.host).trim(),
                     port,
                     secure: parsed.secure !== undefined ? Boolean(parsed.secure) : port === 465,
                     user: String(parsed.user).trim(),
                     pass: String(parsed.pass),
-                    from: parsed.from ? String(parsed.from).trim() : `"AKITDA Support" <${String(parsed.user).trim()}>`,
+                    from: parsed.from
+                        ? String(parsed.from).trim()
+                        : `"AKITDA Support" <${String(parsed.user).trim()}>`,
                 };
+                cachedSmtp = { config: cfg, expiresAt: Date.now() + 60_000 };
+                return cfg;
             }
         }
     } catch (err) {
@@ -50,10 +58,11 @@ export async function resolveSmtpConfig(): Promise<SmtpConfig | null> {
         (user ? `"AKITDA Support" <${user}>` : "");
 
     if (!host || !user || !pass) {
+        cachedSmtp = { config: null, expiresAt: Date.now() + 30_000 };
         return null;
     }
 
-    return {
+    const cfg: SmtpConfig = {
         host,
         port,
         secure: process.env.SMTP_SECURE === "true" || port === 465,
@@ -61,4 +70,6 @@ export async function resolveSmtpConfig(): Promise<SmtpConfig | null> {
         pass,
         from,
     };
+    cachedSmtp = { config: cfg, expiresAt: Date.now() + 60_000 };
+    return cfg;
 }

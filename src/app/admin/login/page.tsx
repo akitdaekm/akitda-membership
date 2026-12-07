@@ -69,14 +69,10 @@ export default function AdminLogin() {
                 const newAttempts = failedAttempts + 1;
                 setFailedAttempts(newAttempts);
 
-                if (newAttempts >= 3 && data?.emailExists) {
-                    if (data.role === "SUPER_ADMIN") {
-                        setError("Too many failed attempts. Opening password reset.");
-                        setForgotEmail(values.email);
-                        setIsForgotDialogOpen(true);
-                    } else {
-                        setError("Too many failed attempts. Please contact the administrator to reset your password.");
-                    }
+                if (res.status === 429) {
+                    setError(data?.message || "Too many login attempts. Please wait a few minutes.");
+                } else if (newAttempts >= 3) {
+                    setError("Multiple failed attempts. Super Admins can use 'Forgot Password?' below; committee members please contact Super Admin.");
                 } else {
                     setError("Invalid credentials");
                 }

@@ -66,6 +66,35 @@ async function sendWhatsAppMessage(mobile: string, message: string, imageBase64?
     }
 }
 
+let pooledTransporter: { key: string; transporter: nodemailer.Transporter } | null = null;
+
+function getPooledTransporter(smtp: {
+    host: string;
+    port: number;
+    secure: boolean;
+    user: string;
+    pass: string;
+}): nodemailer.Transporter {
+    const key = `${smtp.host}:${smtp.port}:${smtp.user}`;
+    if (pooledTransporter && pooledTransporter.key === key) {
+        return pooledTransporter.transporter;
+    }
+    const transporter = nodemailer.createTransport({
+        pool: true,
+        maxConnections: 3,
+        maxMessages: 50,
+        host: smtp.host,
+        port: smtp.port,
+        secure: smtp.secure,
+        auth: { user: smtp.user, pass: smtp.pass },
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 12000,
+    });
+    pooledTransporter = { key, transporter };
+    return transporter;
+}
+
 async function sendEmailMessage(
     to: string,
     subject: string,
@@ -81,12 +110,7 @@ async function sendEmailMessage(
     }
 
     try {
-        const transporter = nodemailer.createTransport({
-            host: smtp.host,
-            port: smtp.port,
-            secure: smtp.secure,
-            auth: { user: smtp.user, pass: smtp.pass },
-        });
+        const transporter = getPooledTransporter(smtp);
 
         await transporter.sendMail({
             from: smtp.from,
@@ -284,6 +308,7 @@ export const NotificationService = {
 
         const isImage = Boolean(
             opts.screenshotBuffer &&
+            opts.screenshotBuffer.byteLength <= 1_800_000 &&
             opts.screenshotMimeType &&
             opts.screenshotMimeType.toLowerCase().startsWith("image/")
         );
