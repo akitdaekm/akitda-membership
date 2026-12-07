@@ -155,6 +155,7 @@ export default function AdminDashboard() {
     });
     const [exportingAccounts, setExportingAccounts] = useState(false);
     const [requestingProofId, setRequestingProofId] = useState<string | null>(null);
+    const [includeUtrInExport, setIncludeUtrInExport] = useState(false);
 
     async function checkWhatsAppStatus() {
         try {
@@ -534,7 +535,7 @@ export default function AdminDashboard() {
         const data = members.map(member => {
             const firstPartnerName = member.partners && member.partners.length > 0 ? member.partners[0].name : "N/A";
 
-            return {
+            const baseRow: Record<string, string | number | null | undefined> = {
                 "Membership ID": member.membershipId || "N/A",
                 "Company Name": member.companyName,
                 "Company Type": member.companyType,
@@ -550,12 +551,42 @@ export default function AdminDashboard() {
                 "Status": member.status,
                 "Joined At": new Date(member.joinedAt).toLocaleDateString(),
             };
+
+            if (includeUtrInExport) {
+                const payments = member.payments || [];
+                const relevantPayment =
+                    payments.find((p: any) => p.status === "VERIFIED" || p.status === "PAID") ||
+                    payments.find((p: any) => p.status === "PENDING") ||
+                    payments.find((p: any) => Boolean(p.transactionId)) ||
+                    payments[0];
+
+                let payerName = "";
+                if (relevantPayment?.breakdown) {
+                    try {
+                        const meta = JSON.parse(relevantPayment.breakdown);
+                        if (meta?.payerName) payerName = String(meta.payerName);
+                    } catch {
+                        /* ignore malformed breakdown */
+                    }
+                }
+
+                baseRow["UTR / Transaction Ref"] = relevantPayment?.transactionId ? String(relevantPayment.transactionId) : "";
+                baseRow["Payment Amount"] = relevantPayment?.amount ?? "";
+                baseRow["Payment Status"] = relevantPayment?.status || "";
+                baseRow["Payment Date"] = relevantPayment?.paymentDate
+                    ? new Date(relevantPayment.paymentDate).toLocaleDateString("en-IN")
+                    : "";
+                baseRow["Receipt Number"] = relevantPayment?.receiptNumber || "";
+                baseRow["Payer Name"] = payerName;
+            }
+
+            return baseRow;
         });
 
         const worksheet = XLSX.utils.json_to_sheet(data);
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, "Members");
-        XLSX.writeFile(workbook, "akitda_members.xlsx");
+        XLSX.writeFile(workbook, includeUtrInExport ? "akitda_members_with_utr.xlsx" : "akitda_members.xlsx");
     };
 
     // --- Gallery Actions ---
@@ -832,6 +863,15 @@ export default function AdminDashboard() {
                                     <label htmlFor="excel-upload">{importing ? "Importing..." : "Bulk Import (Excel)"}</label>
                                 </Button>
                             </div>
+                            <label className="flex items-center gap-2 px-3 py-2 rounded-md bg-slate-800/80 border border-slate-700 text-xs sm:text-sm text-slate-200 cursor-pointer select-none hover:border-slate-600">
+                                <input
+                                    type="checkbox"
+                                    checked={includeUtrInExport}
+                                    onChange={(e) => setIncludeUtrInExport(e.target.checked)}
+                                    className="h-4 w-4 accent-emerald-500 rounded cursor-pointer"
+                                />
+                                Include UTR &amp; Payment Details
+                            </label>
                             <Button onClick={downloadExcel} className="bg-green-600 hover:bg-green-700 shadow-md">
                                 Export to Excel
                             </Button>
