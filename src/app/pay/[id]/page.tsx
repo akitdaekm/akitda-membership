@@ -16,6 +16,7 @@ type PublicPayData = {
     unit: string | null;
     status: string;
     hasAssignedFee: boolean;
+    proofRequested?: boolean;
     payableAmount: number;
     feeLabel: string;
     upiRemark: string;
@@ -38,7 +39,8 @@ function DirectMemberPayInner() {
     const params = useParams<{ id: string }>();
     const searchParams = useSearchParams();
     const memberId = params?.id;
-    const autoOpen = searchParams?.get("open") === "1";
+    const uploadOnlyParam = searchParams?.get("upload") === "1";
+    const autoOpen = searchParams?.get("open") === "1" && !uploadOnlyParam;
 
     const [data, setData] = useState<PublicPayData | null>(null);
     const [loading, setLoading] = useState(true);
@@ -52,6 +54,8 @@ function DirectMemberPayInner() {
     const [screenshot, setScreenshot] = useState<File | null>(null);
     const [confirmedDebit, setConfirmedDebit] = useState(false);
     const [submitting, setSubmitting] = useState(false);
+    const [justSubmitted, setJustSubmitted] = useState(false);
+    const [showPayOptionsInUploadMode, setShowPayOptionsInUploadMode] = useState(false);
 
     const didAutoLaunch = useRef(false);
 
@@ -145,6 +149,7 @@ function DirectMemberPayInner() {
             });
             const resp = await res.json();
             if (res.ok) {
+                setJustSubmitted(true);
                 alert(resp.message || "Payment proof submitted!");
                 await loadInfo();
             } else {
@@ -211,8 +216,8 @@ function DirectMemberPayInner() {
                     </Card>
                 )}
 
-                {/* PAYMENT_PENDING STATE */}
-                {data.status === "PAYMENT_PENDING" && (
+                {/* PAYMENT_PENDING STATE (shown unless admin specifically sent ?upload=1 to re-upload missing proof before submission) */}
+                {data.status === "PAYMENT_PENDING" && (!uploadOnlyParam || justSubmitted) && (
                     <Card className="bg-[#0f172a] border-yellow-800/70 border-t-4 border-t-yellow-500 text-center">
                         <CardContent className="pt-8 pb-8 flex flex-col items-center space-y-3">
                             <div className="h-14 w-14 rounded-full bg-yellow-500/20 flex items-center justify-center text-yellow-400 animate-pulse">
@@ -249,8 +254,12 @@ function DirectMemberPayInner() {
                     </Card>
                 )}
 
-                {/* APPROVED WITH FEE ASSIGNED -> ONE-TAP PAY + QR + BANK + UPLOAD PROOF */}
-                {data.status === "APPROVED" && data.hasAssignedFee && (
+                {/* APPROVED OR UPLOAD-PROOF REQUESTED -> ONE-TAP PAY + QR + BANK + UPLOAD PROOF */}
+                {((data.status === "APPROVED" && data.hasAssignedFee) ||
+                    (uploadOnlyParam &&
+                        !justSubmitted &&
+                        data.status !== "ACTIVE" &&
+                        data.status !== "REJECTED")) && (
                     <>
                         {data.declineReason && (
                             <div className="p-3.5 rounded-xl bg-red-950/70 border border-red-700 text-red-200 text-xs flex items-start gap-2.5">
@@ -262,7 +271,19 @@ function DirectMemberPayInner() {
                             </div>
                         )}
 
-                        {/* STEP 1 CARD: PAY NOW */}
+                        {uploadOnlyParam && (
+                            <div className="p-3.5 rounded-xl bg-blue-950/70 border border-blue-700/70 text-blue-100 text-xs space-y-1">
+                                <div className="font-bold text-blue-300">
+                                    📤 Already Paid ₹{data.payableAmount.toLocaleString("en-IN")}? Upload Your Screenshot &amp; UTR Below
+                                </div>
+                                <p className="text-slate-300 leading-relaxed">
+                                    WhatsApp-ൽ അയക്കുന്ന സ്ക്രീൻഷോട്ട് വെച്ച് സിസ്റ്റത്തിൽ അപ്രൂവൽ നൽകാൻ കഴിയില്ല. സർട്ടിഫിക്കറ്റും റെസീപ്റ്റും ലഭിക്കാൻ താഴെ കാണുന്ന ഫോമിൽ Payer Name, 12 അക്ക UTR നമ്പർ, സ്ക്രീൻഷോട്ട് എന്നിവ അപ്‌ലോഡ് ചെയ്യുക.
+                                </p>
+                            </div>
+                        )}
+
+                        {/* STEP 1 CARD: PAY NOW (Hidden by default when opened via ?upload=1 unless toggled) */}
+                        {(!uploadOnlyParam || showPayOptionsInUploadMode) && (
                         <Card className="bg-[#0f172a] border-blue-800/80 border-t-4 border-t-emerald-500 shadow-xl">
                             <CardHeader className="pb-3 border-b border-slate-800">
                                 <div className="flex items-center justify-between gap-2">
@@ -384,12 +405,13 @@ function DirectMemberPayInner() {
                                 </div>
                             </CardContent>
                         </Card>
+                        )}
 
                         {/* STEP 2 CARD: SUBMIT PAYMENT PROOF RIGHT HERE */}
                         <Card className="bg-[#0f172a] border-slate-800 border-t-4 border-t-blue-500 shadow-xl">
                             <CardHeader className="pb-3 border-b border-slate-800">
                                 <CardTitle className="text-base sm:text-lg font-bold text-blue-400">
-                                    Step 2: Upload Payment Screenshot &amp; UTR
+                                    {uploadOnlyParam ? "Upload Payment Screenshot & UTR" : "Step 2: Upload Payment Screenshot & UTR"}
                                 </CardTitle>
                                 <CardDescription className="text-slate-400 text-xs">
                                     After completing the payment in your UPI / Bank app, submit your UTR &amp; screenshot here so our committee can verify and activate your membership.
@@ -477,6 +499,17 @@ function DirectMemberPayInner() {
                                         {submitting ? "Uploading Payment Proof..." : "Submit Payment Proof for Verification"}
                                     </Button>
                                 </form>
+                                {uploadOnlyParam && !showPayOptionsInUploadMode && (
+                                    <div className="pt-3 mt-3 border-t border-slate-800 text-center">
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowPayOptionsInUploadMode(true)}
+                                            className="text-xs text-slate-400 hover:text-blue-300 underline"
+                                        >
+                                            Haven&apos;t paid yet? View UPI QR &amp; Bank Account Details
+                                        </button>
+                                    </div>
+                                )}
                             </CardContent>
                         </Card>
                     </>

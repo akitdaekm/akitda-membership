@@ -117,6 +117,20 @@ export async function GET(
             remark: upiRemark,
         });
 
+        let proofRequested = false;
+        for (const p of member.payments) {
+            if (p.status === "AWAITING_PAYMENT" && p.breakdown) {
+                try {
+                    if (JSON.parse(p.breakdown)?.proofRequested) {
+                        proofRequested = true;
+                        break;
+                    }
+                } catch {
+                    /* ignore */
+                }
+            }
+        }
+
         return NextResponse.json({
             id: member.id,
             companyName: member.companyName,
@@ -124,6 +138,7 @@ export async function GET(
             unit: member.unit,
             status: member.status,
             hasAssignedFee: true,
+            proofRequested,
             payableAmount,
             feeLabel,
             upiRemark,
@@ -157,7 +172,48 @@ export async function POST(
             return NextResponse.json({ message: "Member not found" }, { status: 404 });
         }
 
-        if (member.status !== "APPROVED") {
+        const awaitingRequest = await prisma.payment.findFirst({
+            where: { memberId, status: { in: ["AWAITING_PAYMENT", "DECLINED"] }, amount: { gt: 0 } },
+            orderBy: { createdAt: "desc" },
+        });
+
+        let isProofRequested = false;
+        if (awaitingRequest?.breakdown) {
+            try {
+                isProofRequested = Boolean(JSON.parse(awaitingRequest.breakdown)?.proofRequested);
+            } catch {
+                /* ignore */
+            }
+        }
+
+        const existingPending = await prisma.payment.findFirst({
+            where: { memberId, status: "PENDING" },
+            orderBy: { createdAt: "desc" },
+        });
+        let pendingHasFullProof = false;
+        if (existingPending) {
+            const utrVal = existingPending.transactionId || "";
+            const validPendingUtr =
+                /^[A-Z0-9]{10,24}$/i.test(utrVal) &&
+                !utrVal.startsWith("PST_LINK_") &&
+                !utrVal.startsWith("EXISTING_PAID_");
+            let hasShot = false;
+            if (existingPending.breakdown) {
+                try {
+                    hasShot = Boolean(JSON.parse(existingPending.breakdown)?.screenshotUrl);
+                } catch {
+                    /* ignore */
+                }
+            }
+            pendingHasFullProof = validPendingUtr && hasShot;
+        }
+
+        const canSubmitProof =
+            member.status === "APPROVED" ||
+            (member.status !== "ACTIVE" && member.status !== "REJECTED" && isProofRequested) ||
+            (member.status === "PAYMENT_PENDING" && !pendingHasFullProof);
+
+        if (!canSubmitProof) {
             return NextResponse.json(
                 {
                     message:
@@ -170,11 +226,6 @@ export async function POST(
                 { status: 400 }
             );
         }
-
-        const awaitingRequest = await prisma.payment.findFirst({
-            where: { memberId, status: { in: ["AWAITING_PAYMENT", "DECLINED"] }, amount: { gt: 0 } },
-            orderBy: { createdAt: "desc" },
-        });
 
         const contentType = request.headers.get("content-type") || "";
         if (!contentType.includes("multipart/form-data")) {
@@ -234,7 +285,10 @@ export async function POST(
         const existingUtr = await prisma.payment.findFirst({
             where: {
                 transactionId: cleanUtr,
-                status: { in: ["PENDING", "PAID"] },
+                OR: [
+                    { status: "PAID" },
+                    { status: "PENDING", memberId: { not: memberId } },
+                ],
             },
         });
         if (existingUtr) {
@@ -278,7 +332,7 @@ export async function POST(
         });
 
         await prisma.payment.updateMany({
-            where: { memberId, status: "AWAITING_PAYMENT" },
+            where: { memberId, status: { in: ["AWAITING_PAYMENT", "PENDING"] } },
             data: { status: "CANCELLED" },
         });
 

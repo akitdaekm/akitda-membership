@@ -154,6 +154,7 @@ export default function AdminDashboard() {
         "treasurer@akitdaekm.com": "",
     });
     const [exportingAccounts, setExportingAccounts] = useState(false);
+    const [requestingProofId, setRequestingProofId] = useState<string | null>(null);
 
     async function checkWhatsAppStatus() {
         try {
@@ -1138,6 +1139,38 @@ export default function AdminDashboard() {
                                                                     }}
                                                                 >
                                                                     📩 Resend Payment Msg
+                                                                </Button>
+                                                            )}
+
+                                                            {member.status !== "ACTIVE" && member.status !== "REJECTED" && (
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    disabled={requestingProofId === member.id}
+                                                                    className="border-amber-600/70 bg-amber-950/35 text-amber-300 hover:bg-amber-700 hover:text-white w-full text-xs"
+                                                                    onClick={async () => {
+                                                                        if (
+                                                                            !confirm(
+                                                                                `Send separate "Upload Payment Screenshot & UTR" link via WhatsApp & Email to ${member.companyName} (${member.primaryMobile})?`
+                                                                            )
+                                                                        ) {
+                                                                            return;
+                                                                        }
+                                                                        setRequestingProofId(member.id);
+                                                                        try {
+                                                                            const res = await fetch(`/api/admin/members/${member.id}/request-proof`, {
+                                                                                method: "POST",
+                                                                            });
+                                                                            const d = await res.json();
+                                                                            alert(d.message || "Sent");
+                                                                        } catch {
+                                                                            alert("Failed to send screenshot upload link.");
+                                                                        } finally {
+                                                                            setRequestingProofId(null);
+                                                                        }
+                                                                    }}
+                                                                >
+                                                                    {requestingProofId === member.id ? "Sending..." : "📤 Ask Screenshot & UTR"}
                                                                 </Button>
                                                             )}
 
