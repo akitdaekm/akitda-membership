@@ -156,6 +156,43 @@ export default function AdminDashboard() {
     const [exportingAccounts, setExportingAccounts] = useState(false);
     const [requestingProofId, setRequestingProofId] = useState<string | null>(null);
     const [includeUtrInExport, setIncludeUtrInExport] = useState(false);
+    const [broadcastOpen, setBroadcastOpen] = useState(false);
+    const [broadcastAudience, setBroadcastAudience] = useState("ACTIVE");
+    const [broadcastMessage, setBroadcastMessage] = useState("");
+    const [broadcastTestMobile, setBroadcastTestMobile] = useState("");
+    const [sendingBroadcast, setSendingBroadcast] = useState(false);
+    const [sendingBroadcastTest, setSendingBroadcastTest] = useState(false);
+    const [broadcastCounts, setBroadcastCounts] = useState<Record<string, number>>({});
+    const [broadcastStatus, setBroadcastStatus] = useState<{
+        inProgress: boolean;
+        total: number;
+        sent: number;
+        failed: number;
+        audience: string;
+        startedAt: string | null;
+        finishedAt: string | null;
+    } | null>(null);
+
+    async function fetchBroadcastStatus() {
+        try {
+            const res = await fetch("/api/admin/broadcast-whatsapp", { cache: "no-store" });
+            if (res.ok) {
+                const d = await res.json();
+                setBroadcastCounts(d.counts || {});
+                setBroadcastStatus(d.status || null);
+            }
+        } catch {
+            /* ignore */
+        }
+    }
+
+    useEffect(() => {
+        if (!broadcastOpen || !broadcastStatus?.inProgress) return;
+        const timer = setInterval(() => {
+            void fetchBroadcastStatus();
+        }, 2000);
+        return () => clearInterval(timer);
+    }, [broadcastOpen, broadcastStatus?.inProgress]);
 
     async function checkWhatsAppStatus() {
         try {
@@ -856,7 +893,175 @@ export default function AdminDashboard() {
 
                     {/* --- MEMBERS TAB --- */}
                     <TabsContent value="members" className="space-y-4">
-                        <div className="flex justify-end gap-3">
+                        <div className="flex flex-wrap justify-end items-center gap-3">
+                            <Button
+                                onClick={() => {
+                                    setBroadcastOpen(true);
+                                    void fetchBroadcastStatus();
+                                }}
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-md"
+                            >
+                                📢 Broadcast WhatsApp
+                            </Button>
+                            <Dialog open={broadcastOpen} onOpenChange={setBroadcastOpen}>
+                                <DialogContent className="bg-slate-900 border-slate-800 text-white sm:max-w-lg">
+                                    <DialogHeader>
+                                        <DialogTitle className="text-emerald-400">📢 Broadcast WhatsApp Message</DialogTitle>
+                                    </DialogHeader>
+                                    <div className="space-y-4">
+                                        <div className="space-y-1.5">
+                                            <Label className="text-slate-300 text-xs">Target Members</Label>
+                                            <select
+                                                value={broadcastAudience}
+                                                onChange={(e) => setBroadcastAudience(e.target.value)}
+                                                className="w-full rounded-md bg-slate-950 border border-slate-700 text-white text-sm px-3 py-2"
+                                            >
+                                                <option value="ACTIVE">
+                                                    Active Members ({broadcastCounts.ACTIVE ?? 0})
+                                                </option>
+                                                <option value="ALL_NON_REJECTED">
+                                                    All Non-Rejected Members ({broadcastCounts.ALL_NON_REJECTED ?? 0})
+                                                </option>
+                                                <option value="APPROVED">
+                                                    Approved — Awaiting Payment ({broadcastCounts.APPROVED ?? 0})
+                                                </option>
+                                                <option value="PAYMENT_PENDING">
+                                                    Payment Pending Verification ({broadcastCounts.PAYMENT_PENDING ?? 0})
+                                                </option>
+                                                <option value="PENDING">
+                                                    Pending Approval ({broadcastCounts.PENDING ?? 0})
+                                                </option>
+                                                <option value="EXISTING">
+                                                    Existing Members ({broadcastCounts.EXISTING ?? 0})
+                                                </option>
+                                                <option value="NEW">
+                                                    New Members ({broadcastCounts.NEW ?? 0})
+                                                </option>
+                                            </select>
+                                        </div>
+
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="broadcastMsg" className="text-slate-300 text-xs">
+                                                Message (supports *bold*, {"{name}"}, {"{company}"})
+                                            </Label>
+                                            <textarea
+                                                id="broadcastMsg"
+                                                rows={5}
+                                                value={broadcastMessage}
+                                                onChange={(e) => setBroadcastMessage(e.target.value)}
+                                                placeholder={"Dear {name},\n\nImportant announcement from AKITDA Ernakulam..."}
+                                                className="w-full rounded-md bg-slate-950 border border-slate-700 text-white text-sm p-3 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                            />
+                                        </div>
+
+                                        <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3 space-y-2">
+                                            <Label className="text-slate-400 text-xs">Test on Your Own WhatsApp First (Optional)</Label>
+                                            <div className="flex gap-2">
+                                                <Input
+                                                    value={broadcastTestMobile}
+                                                    onChange={(e) => setBroadcastTestMobile(e.target.value)}
+                                                    placeholder="10-digit WhatsApp mobile"
+                                                    className="bg-slate-900 border-slate-700 text-white text-sm"
+                                                />
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    disabled={sendingBroadcastTest || !broadcastMessage.trim()}
+                                                    className="border-slate-700 text-slate-200 hover:bg-slate-800 shrink-0"
+                                                    onClick={async () => {
+                                                        setSendingBroadcastTest(true);
+                                                        try {
+                                                            const res = await fetch("/api/admin/broadcast-whatsapp", {
+                                                                method: "POST",
+                                                                headers: { "Content-Type": "application/json" },
+                                                                body: JSON.stringify({
+                                                                    audience: "TEST",
+                                                                    testMobile: broadcastTestMobile,
+                                                                    message: broadcastMessage,
+                                                                }),
+                                                            });
+                                                            const d = await res.json();
+                                                            alert(d.message || "Done");
+                                                        } catch {
+                                                            alert("Failed to send test WhatsApp.");
+                                                        } finally {
+                                                            setSendingBroadcastTest(false);
+                                                        }
+                                                    }}
+                                                >
+                                                    {sendingBroadcastTest ? "Sending..." : "Send Test"}
+                                                </Button>
+                                            </div>
+                                        </div>
+
+                                        {broadcastStatus && (broadcastStatus.inProgress || broadcastStatus.total > 0) && (
+                                            <div className="rounded-lg border border-slate-800 bg-slate-950 p-3 text-xs space-y-1">
+                                                <div className="flex justify-between font-medium">
+                                                    <span className={broadcastStatus.inProgress ? "text-amber-400" : "text-emerald-400"}>
+                                                        {broadcastStatus.inProgress ? "⏳ Sending Broadcast..." : "✅ Last Broadcast Complete"}
+                                                    </span>
+                                                    <span className="text-slate-300">
+                                                        {broadcastStatus.sent} sent / {broadcastStatus.failed} failed (of {broadcastStatus.total})
+                                                    </span>
+                                                </div>
+                                                <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                                                    <div
+                                                        className="bg-emerald-500 h-full transition-all"
+                                                        style={{
+                                                            width: `${
+                                                                broadcastStatus.total > 0
+                                                                    ? Math.round(((broadcastStatus.sent + broadcastStatus.failed) / broadcastStatus.total) * 100)
+                                                                    : 0
+                                                            }%`,
+                                                        }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        <div className="flex justify-end gap-2 pt-1">
+                                            <Button type="button" variant="ghost" onClick={() => setBroadcastOpen(false)}>
+                                                Close
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                disabled={sendingBroadcast || Boolean(broadcastStatus?.inProgress) || !broadcastMessage.trim()}
+                                                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                                                onClick={async () => {
+                                                    const count = broadcastCounts[broadcastAudience] ?? 0;
+                                                    if (!confirm(`Send this WhatsApp message to ${count} members?`)) return;
+                                                    setSendingBroadcast(true);
+                                                    try {
+                                                        const res = await fetch("/api/admin/broadcast-whatsapp", {
+                                                            method: "POST",
+                                                            headers: { "Content-Type": "application/json" },
+                                                            body: JSON.stringify({
+                                                                audience: broadcastAudience,
+                                                                message: broadcastMessage,
+                                                            }),
+                                                        });
+                                                        const d = await res.json();
+                                                        if (!res.ok) {
+                                                            alert(d.message || "Failed to start broadcast.");
+                                                        } else {
+                                                            if (d.status) setBroadcastStatus(d.status);
+                                                            void fetchBroadcastStatus();
+                                                        }
+                                                    } catch {
+                                                        alert("Failed to start broadcast.");
+                                                    } finally {
+                                                        setSendingBroadcast(false);
+                                                    }
+                                                }}
+                                            >
+                                                {sendingBroadcast || broadcastStatus?.inProgress
+                                                    ? "Broadcasting..."
+                                                    : `Send to ${broadcastCounts[broadcastAudience] ?? 0} Members`}
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </DialogContent>
+                            </Dialog>
                             <div>
                                 <input type="file" id="excel-upload" accept=".xlsx, .xls, .csv" className="hidden" onChange={handleFileUpload} disabled={importing} />
                                 <Button asChild className="bg-blue-600 hover:bg-blue-700 cursor-pointer text-white shadow-md">
