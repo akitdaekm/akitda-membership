@@ -101,25 +101,24 @@ export async function POST(
 
         const waMessage =
             `Dear ${name},\n\n` +
-            `⚠️ *Action Required: Upload Payment Screenshot & UTR*\n\n` +
-            `If you have already transferred the AKITDA Ernakulam membership fee (*Rs. ${amount.toLocaleString("en-IN")}*) or shared the screenshot on WhatsApp, please note that *WhatsApp screenshots cannot be approved directly in the portal*.\n\n` +
-            `നിങ്ങൾ പേയ്‌മെന്റ് നടത്തിയ സ്ക്രീൻഷോട്ട് WhatsApp വഴി അയച്ചതുകൊണ്ട് മാത്രം സിസ്റ്റത്തിൽ പേയ്‌മെന്റ് അപ്രൂവ് ചെയ്യാൻ കഴിയില്ല. സർട്ടിഫിക്കറ്റും ഒഫീഷ്യൽ റെസീപ്റ്റും ലഭിക്കുന്നതിനായി താഴെ കാണുന്ന ലിങ്കിൽ ക്ലിക്ക് ചെയ്ത്:\n` +
-            `1️⃣ *Payer Account Holder Name* (പണം അയച്ച അക്കൗണ്ട് ഉടമയുടെ പേര്)\n` +
-            `2️⃣ *12-Digit UPI UTR / Bank Ref No.*\n` +
-            `3️⃣ *Payment Success Screenshot*\n` +
-            `എന്നിവ അപ്‌ലോഡ് ചെയ്യുക:\n\n` +
-            `👉 *Upload Screenshot & UTR Here:*\n${uploadProofUrl}`;
+            `Please upload your AKITDA Ernakulam membership payment details (*Rs. ${amount.toLocaleString("en-IN")}*) using the link below so we can verify and approve your membership:\n\n` +
+            `1. Payer Account Holder Name\n` +
+            `2. 12-Digit UPI UTR / Bank Ref No.\n` +
+            `3. Payment Screenshot\n\n` +
+            `👉 *Upload Here:*\n${uploadProofUrl}`;
 
         const htmlEmail = `
             <div style="font-family: Arial, sans-serif; max-width: 580px; margin: auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
-                <h2 style="color: #1e3a8a; margin-top: 0;">Upload Payment Screenshot &amp; UTR for Approval</h2>
+                <h2 style="color: #1e3a8a; margin-top: 0;">Upload Payment Screenshot &amp; UTR</h2>
                 <p style="color: #334155; font-size: 14px; line-height: 1.6;">Dear <strong>${name}</strong>,</p>
                 <p style="color: #334155; font-size: 14px; line-height: 1.6;">
-                    If you have already transferred your AKITDA Ernakulam membership fee (<strong>₹${amount.toLocaleString("en-IN")}</strong>) or shared the receipt via WhatsApp, please note that WhatsApp screenshots cannot be verified directly in our portal.
+                    Please upload your AKITDA Ernakulam membership payment details (<strong>₹${amount.toLocaleString("en-IN")}</strong>) using the button below so we can verify and approve your membership:
                 </p>
-                <p style="color: #334155; font-size: 13px; line-height: 1.6; background: #f8fafc; padding: 12px; border-left: 4px solid #2563eb; border-radius: 6px;">
-                    നിങ്ങൾ പേയ്‌മെന്റ് നടത്തിയ സ്ക്രീൻഷോട്ട് WhatsApp വഴി അയച്ചതുകൊണ്ട് മാത്രം സിസ്റ്റത്തിൽ പേയ്‌മെന്റ് അപ്രൂവ് ചെയ്യാൻ കഴിയില്ല. സർട്ടിഫിക്കറ്റും ഒഫീഷ്യൽ റെസീപ്റ്റും ലഭിക്കുന്നതിനായി താഴെ കാണുന്ന ബട്ടണിൽ ക്ലിക്ക് ചെയ്ത് <strong>Payer Name, 12-Digit UTR / Bank Ref No., Payment Screenshot</strong> എന്നിവ അപ്‌ലോഡ് ചെയ്യുക.
-                </p>
+                <ul style="color: #334155; font-size: 14px; line-height: 1.7;">
+                    <li><strong>Payer Account Holder Name</strong></li>
+                    <li><strong>12-Digit UPI UTR / Bank Ref No.</strong></li>
+                    <li><strong>Payment Screenshot</strong></li>
+                </ul>
                 <div style="text-align: center; margin: 22px 0;">
                     <a href="${uploadProofUrl}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; font-weight: bold; font-size: 15px; padding: 13px 26px; border-radius: 8px;">
                         Upload Payment Screenshot &amp; UTR
