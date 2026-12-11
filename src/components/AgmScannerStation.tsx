@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Script from "next/script";
 import QRCode from "qrcode";
 import {
@@ -164,30 +165,27 @@ export default function AgmScannerStation({
                         height: 50mm !important;
                         margin: 0 !important;
                         padding: 0 !important;
+                        overflow: hidden !important;
                         background: #ffffff !important;
                     }
-                    body * {
-                        visibility: hidden !important;
-                    }
-                    #thermal-badge-print,
-                    #thermal-badge-print * {
-                        visibility: visible !important;
+                    body > *:not(#thermal-badge-print) {
+                        display: none !important;
                     }
                     #thermal-badge-print {
-                        position: fixed !important;
-                        left: 0 !important;
-                        top: 0 !important;
-                        width: 50mm !important;
-                        height: 50mm !important;
                         display: flex !important;
                         flex-direction: column !important;
                         align-items: center !important;
                         justify-content: center !important;
-                        background: #ffffff !important;
-                        color: #000000 !important;
+                        width: 50mm !important;
+                        height: 50mm !important;
+                        margin: 0 !important;
                         padding: 2mm !important;
                         box-sizing: border-box !important;
+                        background: #ffffff !important;
+                        color: #000000 !important;
                         overflow: hidden !important;
+                        page-break-after: avoid !important;
+                        break-after: avoid !important;
                     }
                 }
             `}</style>
@@ -354,62 +352,66 @@ export default function AgmScannerStation({
                                 </div>
                             </div>
 
-                            {/* Hidden 50mm x 50mm print target */}
-                            <div id="thermal-badge-print" className="hidden">
-                                {badgeQrUrl && (
-                                    <img
-                                        src={badgeQrUrl}
-                                        alt="Badge QR"
-                                        style={{ width: "28mm", height: "28mm", objectFit: "contain" }}
-                                    />
+                            {/* Hidden 50mm x 50mm print target portaled to document.body so print only lays out one 50x50mm label */}
+                            {typeof document !== "undefined" &&
+                                createPortal(
+                                    <div id="thermal-badge-print" className="hidden">
+                                        {badgeQrUrl && (
+                                            <img
+                                                src={badgeQrUrl}
+                                                alt="Badge QR"
+                                                style={{ width: "28mm", height: "28mm", objectFit: "contain" }}
+                                            />
+                                        )}
+                                        <div
+                                            style={{
+                                                fontWeight: 700,
+                                                fontSize: "9.5pt",
+                                                lineHeight: 1.15,
+                                                marginTop: "1mm",
+                                                textAlign: "center",
+                                                maxWidth: "46mm",
+                                                overflow: "hidden",
+                                                whiteSpace: "nowrap",
+                                                textOverflow: "ellipsis",
+                                            }}
+                                        >
+                                            {lastScanResult.scan.name}
+                                        </div>
+                                        <div
+                                            style={{
+                                                fontWeight: 600,
+                                                fontSize: "8pt",
+                                                lineHeight: 1.15,
+                                                textAlign: "center",
+                                                maxWidth: "46mm",
+                                                overflow: "hidden",
+                                                whiteSpace: "nowrap",
+                                                textOverflow: "ellipsis",
+                                            }}
+                                        >
+                                            {lastScanResult.scan.company}
+                                        </div>
+                                        <div
+                                            style={{
+                                                fontSize: "7pt",
+                                                lineHeight: 1.15,
+                                                marginTop: "0.4mm",
+                                                textAlign: "center",
+                                                maxWidth: "46mm",
+                                                overflow: "hidden",
+                                                whiteSpace: "nowrap",
+                                                textOverflow: "ellipsis",
+                                            }}
+                                        >
+                                            {lastScanResult.scan.designation || "Member"} • {lastScanResult.scan.district || "Ernakulam"}
+                                        </div>
+                                        <div style={{ fontSize: "6pt", marginTop: "0.5mm", textAlign: "center" }}>
+                                            AKITDA GB 2026 • 15 Dec
+                                        </div>
+                                    </div>,
+                                    document.body
                                 )}
-                                <div
-                                    style={{
-                                        fontWeight: 700,
-                                        fontSize: "9.5pt",
-                                        lineHeight: 1.15,
-                                        marginTop: "1mm",
-                                        textAlign: "center",
-                                        maxWidth: "46mm",
-                                        overflow: "hidden",
-                                        whiteSpace: "nowrap",
-                                        textOverflow: "ellipsis",
-                                    }}
-                                >
-                                    {lastScanResult.scan.name}
-                                </div>
-                                <div
-                                    style={{
-                                        fontWeight: 600,
-                                        fontSize: "8pt",
-                                        lineHeight: 1.15,
-                                        textAlign: "center",
-                                        maxWidth: "46mm",
-                                        overflow: "hidden",
-                                        whiteSpace: "nowrap",
-                                        textOverflow: "ellipsis",
-                                    }}
-                                >
-                                    {lastScanResult.scan.company}
-                                </div>
-                                <div
-                                    style={{
-                                        fontSize: "7pt",
-                                        lineHeight: 1.15,
-                                        marginTop: "0.4mm",
-                                        textAlign: "center",
-                                        maxWidth: "46mm",
-                                        overflow: "hidden",
-                                        whiteSpace: "nowrap",
-                                        textOverflow: "ellipsis",
-                                    }}
-                                >
-                                    {lastScanResult.scan.designation || "Member"} • {lastScanResult.scan.district || "Ernakulam"}
-                                </div>
-                                <div style={{ fontSize: "6pt", marginTop: "0.5mm", textAlign: "center" }}>
-                                    AKITDA GB 2026 • 15 Dec
-                                </div>
-                            </div>
                         </div>
                     ) : (
                         <p className="text-sm text-slate-500">
