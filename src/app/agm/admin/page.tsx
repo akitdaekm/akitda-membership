@@ -4,15 +4,18 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
     ArrowLeft,
+    Check,
     Download,
     KeyRound,
     Lock,
+    Pencil,
     QrCode,
     Search,
     Ticket,
     Trash2,
     UserPlus,
     Users,
+    X,
 } from "lucide-react";
 import AgmScannerStation from "@/components/AgmScannerStation";
 
@@ -61,6 +64,11 @@ export default function AgmAdminPage() {
     const [scans, setScans] = useState<AgmScanRow[]>([]);
     const [scannerUsers, setScannerUsers] = useState<ScannerUserRow[]>([]);
     const [passSearch, setPassSearch] = useState("");
+    const [editingRegId, setEditingRegId] = useState<string | null>(null);
+    const [editName, setEditName] = useState("");
+    const [editCompany, setEditCompany] = useState("");
+    const [savingEdit, setSavingEdit] = useState(false);
+    const [editError, setEditError] = useState<string | null>(null);
 
     // Scanner user form
     const [newUsername, setNewUsername] = useState("");
@@ -135,6 +143,50 @@ export default function AgmAdminPage() {
         const res = await fetch(`/api/agm/registrations/${regId}`, { method: "DELETE" });
         if (res.ok) {
             await loadData();
+        }
+    };
+
+    const startEditRegistration = (reg: AgmRegistrationRow) => {
+        setEditingRegId(reg.id);
+        setEditName(reg.name);
+        setEditCompany(reg.company);
+        setEditError(null);
+    };
+
+    const cancelEditRegistration = () => {
+        setEditingRegId(null);
+        setEditError(null);
+    };
+
+    const handleSaveRegistrationEdit = async (regId: string) => {
+        const trimmedName = editName.trim();
+        const trimmedCompany = editCompany.trim();
+        if (!trimmedName || !trimmedCompany) {
+            setEditError("Delegate name and company are required.");
+            return;
+        }
+        setSavingEdit(true);
+        setEditError(null);
+        try {
+            const res = await fetch(`/api/agm/registrations/${regId}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    name: trimmedName,
+                    company: trimmedCompany,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                setEditError(data.message || "Failed to update pass.");
+                return;
+            }
+            setEditingRegId(null);
+            await loadData();
+        } catch {
+            setEditError("Network error while updating pass.");
+        } finally {
+            setSavingEdit(false);
         }
     };
 
@@ -396,6 +448,12 @@ export default function AgmAdminPage() {
                             </a>
                         </div>
 
+                        {editError && (
+                            <div className="p-2.5 rounded-lg bg-red-500/15 border border-red-500/30 text-red-300 text-xs">
+                                {editError}
+                            </div>
+                        )}
+
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-sm">
                                 <thead>
@@ -410,43 +468,109 @@ export default function AgmAdminPage() {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-800/70">
-                                    {filteredPasses.map((r) => (
-                                        <tr key={r.id} className="hover:bg-slate-800/40">
-                                            <td className="py-2.5 px-3 font-mono text-xs text-blue-300">
-                                                {r.passId}
-                                            </td>
-                                            <td className="py-2.5 px-3 font-medium text-white">
-                                                {r.name}
-                                                <div className="text-[11px] text-slate-400">{r.designation}</div>
-                                            </td>
-                                            <td className="py-2.5 px-3 text-slate-300">{r.company}</td>
-                                            <td className="py-2.5 px-3 text-slate-400">{r.district}</td>
-                                            <td className="py-2.5 px-3 font-mono text-xs text-slate-300">
-                                                {r.phone}
-                                            </td>
-                                            <td className="py-2.5 px-3">
-                                                {r.scanCount > 0 ? (
-                                                    <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">
-                                                        Checked In ({r.scanCount})
-                                                    </span>
-                                                ) : (
-                                                    <span className="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">
-                                                        Registered
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td className="py-2.5 px-3 text-right">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleDeleteRegistration(r.id, r.passId)}
-                                                    className="p-1.5 text-slate-400 hover:text-red-400 cursor-pointer"
-                                                    title="Delete registration"
-                                                >
-                                                    <Trash2 className="h-4 w-4" />
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                    {filteredPasses.map((r) => {
+                                        const isEditing = editingRegId === r.id;
+                                        return (
+                                            <tr key={r.id} className="hover:bg-slate-800/40">
+                                                <td className="py-2.5 px-3 font-mono text-xs text-blue-300">
+                                                    {r.passId}
+                                                </td>
+                                                <td className="py-2.5 px-3 font-medium text-white">
+                                                    {isEditing ? (
+                                                        <input
+                                                            type="text"
+                                                            value={editName}
+                                                            onChange={(e) => setEditName(e.target.value)}
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === "Enter") handleSaveRegistrationEdit(r.id);
+                                                                if (e.key === "Escape") cancelEditRegistration();
+                                                            }}
+                                                            aria-label="Delegate name"
+                                                            className="w-full min-w-[160px] px-2.5 py-1 bg-slate-950 border border-orange-500/70 rounded-lg text-sm text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                                                        />
+                                                    ) : (
+                                                        r.name
+                                                    )}
+                                                    <div className="text-[11px] text-slate-400">{r.designation}</div>
+                                                </td>
+                                                <td className="py-2.5 px-3 text-slate-300">
+                                                    {isEditing ? (
+                                                        <input
+                                                            type="text"
+                                                            value={editCompany}
+                                                            onChange={(e) => setEditCompany(e.target.value)}
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === "Enter") handleSaveRegistrationEdit(r.id);
+                                                                if (e.key === "Escape") cancelEditRegistration();
+                                                            }}
+                                                            aria-label="Company name"
+                                                            className="w-full min-w-[160px] px-2.5 py-1 bg-slate-950 border border-orange-500/70 rounded-lg text-sm text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                                                        />
+                                                    ) : (
+                                                        r.company
+                                                    )}
+                                                </td>
+                                                <td className="py-2.5 px-3 text-slate-400">{r.district}</td>
+                                                <td className="py-2.5 px-3 font-mono text-xs text-slate-300">
+                                                    {r.phone}
+                                                </td>
+                                                <td className="py-2.5 px-3">
+                                                    {r.scanCount > 0 ? (
+                                                        <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">
+                                                            Checked In ({r.scanCount})
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">
+                                                            Registered
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                                    {isEditing ? (
+                                                        <div className="inline-flex items-center gap-1">
+                                                            <button
+                                                                type="button"
+                                                                disabled={savingEdit}
+                                                                onClick={() => handleSaveRegistrationEdit(r.id)}
+                                                                className="p-1.5 text-emerald-400 hover:text-emerald-300 disabled:opacity-50 cursor-pointer"
+                                                                title="Save changes"
+                                                            >
+                                                                <Check className="h-4 w-4" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={savingEdit}
+                                                                onClick={cancelEditRegistration}
+                                                                className="p-1.5 text-slate-400 hover:text-slate-200 disabled:opacity-50 cursor-pointer"
+                                                                title="Cancel edit"
+                                                            >
+                                                                <X className="h-4 w-4" />
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="inline-flex items-center gap-1">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => startEditRegistration(r)}
+                                                                className="p-1.5 text-slate-400 hover:text-orange-400 cursor-pointer"
+                                                                title="Edit delegate and company"
+                                                            >
+                                                                <Pencil className="h-4 w-4" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleDeleteRegistration(r.id, r.passId)}
+                                                                className="p-1.5 text-slate-400 hover:text-red-400 cursor-pointer"
+                                                                title="Delete registration"
+                                                            >
+                                                                <Trash2 className="h-4 w-4" />
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         </div>
@@ -466,6 +590,12 @@ export default function AgmAdminPage() {
                                 Export Attendance CSV
                             </a>
                         </div>
+
+                        {editError && (
+                            <div className="p-2.5 rounded-lg bg-red-500/15 border border-red-500/30 text-red-300 text-xs">
+                                {editError}
+                            </div>
+                        )}
 
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-sm">
