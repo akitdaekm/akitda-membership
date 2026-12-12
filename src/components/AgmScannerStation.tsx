@@ -179,7 +179,7 @@ export default function AgmScannerStation({
                         width: 50mm !important;
                         height: 50mm !important;
                         margin: 0 !important;
-                        padding: 2mm !important;
+                        padding: 1.5mm !important;
                         box-sizing: border-box !important;
                         background: #ffffff !important;
                         color: #000000 !important;
@@ -308,22 +308,22 @@ export default function AgmScannerStation({
                             {/* On-screen preview of 50mm x 50mm sticker */}
                             <div className="flex flex-col sm:flex-row items-center gap-4 p-4 bg-slate-950 border border-slate-800 rounded-xl">
                                 <div
-                                    className="bg-white text-black rounded-lg p-2.5 flex flex-col items-center justify-center text-center shrink-0 shadow"
+                                    className="bg-white text-black rounded-lg p-2 flex flex-col items-center justify-center text-center shrink-0 shadow"
                                     style={{ width: "188px", height: "188px" }}
                                 >
                                     {badgeQrUrl && (
-                                        <img src={badgeQrUrl} alt="Sticker QR" className="w-24 h-24 object-contain" />
+                                        <img src={badgeQrUrl} alt="Sticker QR" className="w-[84px] h-[84px] object-contain" />
                                     )}
-                                    <div className="font-bold text-xs leading-tight mt-1 line-clamp-1">
+                                    <div className="font-bold text-[11px] leading-tight mt-1 break-words w-full">
                                         {lastScanResult.scan.name}
                                     </div>
-                                    <div className="text-[10px] font-medium text-slate-700 leading-tight line-clamp-1">
+                                    <div className="text-[9.5px] font-medium text-slate-700 leading-tight mt-0.5 break-words w-full">
                                         {lastScanResult.scan.company}
                                     </div>
-                                    <div className="text-[9px] text-slate-600 leading-tight mt-0.5 line-clamp-1">
+                                    <div className="text-[8.5px] text-slate-600 leading-tight mt-0.5 line-clamp-1 w-full">
                                         {lastScanResult.scan.designation || "Member"} • {lastScanResult.scan.district || "Ernakulam"}
                                     </div>
-                                    <div className="text-[8px] text-slate-500 mt-0.5">
+                                    <div className="text-[7.5px] text-slate-500 mt-0.5">
                                         AKITDA GB 2026 • 15 Dec
                                     </div>
                                 </div>
@@ -360,20 +360,18 @@ export default function AgmScannerStation({
                                             <img
                                                 src={badgeQrUrl}
                                                 alt="Badge QR"
-                                                style={{ width: "28mm", height: "28mm", objectFit: "contain" }}
+                                                style={{ width: "24mm", height: "24mm", objectFit: "contain" }}
                                             />
                                         )}
                                         <div
                                             style={{
                                                 fontWeight: 700,
-                                                fontSize: "9.5pt",
+                                                fontSize: "9pt",
                                                 lineHeight: 1.15,
-                                                marginTop: "1mm",
+                                                marginTop: "0.8mm",
                                                 textAlign: "center",
-                                                maxWidth: "46mm",
-                                                overflow: "hidden",
-                                                whiteSpace: "nowrap",
-                                                textOverflow: "ellipsis",
+                                                maxWidth: "47mm",
+                                                wordBreak: "break-word",
                                             }}
                                         >
                                             {lastScanResult.scan.name}
@@ -381,24 +379,23 @@ export default function AgmScannerStation({
                                         <div
                                             style={{
                                                 fontWeight: 600,
-                                                fontSize: "8pt",
+                                                fontSize: "7pt",
                                                 lineHeight: 1.15,
+                                                marginTop: "0.4mm",
                                                 textAlign: "center",
-                                                maxWidth: "46mm",
-                                                overflow: "hidden",
-                                                whiteSpace: "nowrap",
-                                                textOverflow: "ellipsis",
+                                                maxWidth: "47mm",
+                                                wordBreak: "break-word",
                                             }}
                                         >
                                             {lastScanResult.scan.company}
                                         </div>
                                         <div
                                             style={{
-                                                fontSize: "7pt",
+                                                fontSize: "6.5pt",
                                                 lineHeight: 1.15,
                                                 marginTop: "0.4mm",
                                                 textAlign: "center",
-                                                maxWidth: "46mm",
+                                                maxWidth: "47mm",
                                                 overflow: "hidden",
                                                 whiteSpace: "nowrap",
                                                 textOverflow: "ellipsis",
@@ -406,7 +403,7 @@ export default function AgmScannerStation({
                                         >
                                             {lastScanResult.scan.designation || "Member"} • {lastScanResult.scan.district || "Ernakulam"}
                                         </div>
-                                        <div style={{ fontSize: "6pt", marginTop: "0.5mm", textAlign: "center" }}>
+                                        <div style={{ fontSize: "5.5pt", marginTop: "0.4mm", textAlign: "center" }}>
                                             AKITDA GB 2026 • 15 Dec
                                         </div>
                                     </div>,
