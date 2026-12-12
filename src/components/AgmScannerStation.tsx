@@ -312,7 +312,7 @@ export default function AgmScannerStation({
                                     style={{ width: "188px", height: "188px" }}
                                 >
                                     {badgeQrUrl && (
-                                        <img src={badgeQrUrl} alt="Sticker QR" className="w-[78px] h-[78px] object-contain" />
+                                        <img src={badgeQrUrl} alt="Sticker QR" className="w-[74px] h-[74px] object-contain" />
                                     )}
                                     <div className="font-bold text-[13.5px] leading-tight mt-1 break-words w-full">
                                         {lastScanResult.scan.name}
@@ -320,7 +320,7 @@ export default function AgmScannerStation({
                                     <div className="text-[11.5px] font-semibold text-slate-700 leading-tight mt-0.5 break-words w-full">
                                         {lastScanResult.scan.company}
                                     </div>
-                                    <div className="text-[11.5px] font-medium text-slate-600 leading-tight mt-0.5 break-words w-full">
+                                    <div className="text-[14px] font-bold text-black leading-tight mt-0.5 break-words w-full">
                                         {lastScanResult.scan.designation || "Member"}
                                     </div>
                                 </div>
@@ -357,7 +357,7 @@ export default function AgmScannerStation({
                                             <img
                                                 src={badgeQrUrl}
                                                 alt="Badge QR"
-                                                style={{ width: "22mm", height: "22mm", objectFit: "contain" }}
+                                                style={{ width: "21mm", height: "21mm", objectFit: "contain" }}
                                             />
                                         )}
                                         <div
@@ -388,10 +388,10 @@ export default function AgmScannerStation({
                                         </div>
                                         <div
                                             style={{
-                                                fontWeight: 600,
-                                                fontSize: "9.5pt",
+                                                fontWeight: 700,
+                                                fontSize: "12pt",
                                                 lineHeight: 1.15,
-                                                marginTop: "0.5mm",
+                                                marginTop: "0.6mm",
                                                 textAlign: "center",
                                                 maxWidth: "49mm",
                                                 wordBreak: "break-word",
