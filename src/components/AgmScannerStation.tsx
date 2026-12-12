@@ -312,19 +312,16 @@ export default function AgmScannerStation({
                                     style={{ width: "188px", height: "188px" }}
                                 >
                                     {badgeQrUrl && (
-                                        <img src={badgeQrUrl} alt="Sticker QR" className="w-[84px] h-[84px] object-contain" />
+                                        <img src={badgeQrUrl} alt="Sticker QR" className="w-[80px] h-[80px] object-contain" />
                                     )}
-                                    <div className="font-bold text-[11px] leading-tight mt-1 break-words w-full">
+                                    <div className="font-bold text-[13px] leading-tight mt-1.5 break-words w-full">
                                         {lastScanResult.scan.name}
                                     </div>
-                                    <div className="text-[9.5px] font-medium text-slate-700 leading-tight mt-0.5 break-words w-full">
+                                    <div className="text-[11px] font-semibold text-slate-700 leading-tight mt-0.5 break-words w-full">
                                         {lastScanResult.scan.company}
                                     </div>
-                                    <div className="text-[8.5px] text-slate-600 leading-tight mt-0.5 line-clamp-1 w-full">
-                                        {lastScanResult.scan.designation || "Member"} • {lastScanResult.scan.district || "Ernakulam"}
-                                    </div>
-                                    <div className="text-[7.5px] text-slate-500 mt-0.5">
-                                        AKITDA GB 2026 • 15 Dec
+                                    <div className="text-[10px] text-slate-600 leading-tight mt-0.5 line-clamp-1 w-full">
+                                        {lastScanResult.scan.designation || "Member"}
                                     </div>
                                 </div>
 
@@ -360,15 +357,15 @@ export default function AgmScannerStation({
                                             <img
                                                 src={badgeQrUrl}
                                                 alt="Badge QR"
-                                                style={{ width: "24mm", height: "24mm", objectFit: "contain" }}
+                                                style={{ width: "23mm", height: "23mm", objectFit: "contain" }}
                                             />
                                         )}
                                         <div
                                             style={{
                                                 fontWeight: 700,
-                                                fontSize: "9pt",
+                                                fontSize: "11pt",
                                                 lineHeight: 1.15,
-                                                marginTop: "0.8mm",
+                                                marginTop: "1mm",
                                                 textAlign: "center",
                                                 maxWidth: "47mm",
                                                 wordBreak: "break-word",
@@ -379,9 +376,9 @@ export default function AgmScannerStation({
                                         <div
                                             style={{
                                                 fontWeight: 600,
-                                                fontSize: "7pt",
+                                                fontSize: "8.5pt",
                                                 lineHeight: 1.15,
-                                                marginTop: "0.4mm",
+                                                marginTop: "0.6mm",
                                                 textAlign: "center",
                                                 maxWidth: "47mm",
                                                 wordBreak: "break-word",
@@ -391,20 +388,15 @@ export default function AgmScannerStation({
                                         </div>
                                         <div
                                             style={{
-                                                fontSize: "6.5pt",
+                                                fontSize: "7.5pt",
                                                 lineHeight: 1.15,
-                                                marginTop: "0.4mm",
+                                                marginTop: "0.6mm",
                                                 textAlign: "center",
                                                 maxWidth: "47mm",
-                                                overflow: "hidden",
-                                                whiteSpace: "nowrap",
-                                                textOverflow: "ellipsis",
+                                                wordBreak: "break-word",
                                             }}
                                         >
-                                            {lastScanResult.scan.designation || "Member"} • {lastScanResult.scan.district || "Ernakulam"}
-                                        </div>
-                                        <div style={{ fontSize: "5.5pt", marginTop: "0.4mm", textAlign: "center" }}>
-                                            AKITDA GB 2026 • 15 Dec
+                                            {lastScanResult.scan.designation || "Member"}
                                         </div>
                                     </div>,
                                     document.body
