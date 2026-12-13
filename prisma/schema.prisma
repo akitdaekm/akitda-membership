@@ -147,3 +147,29 @@ model AgmScan {
   scannedAt      DateTime         @default(now())
 }
 
+model AshrayaRegistration {
+  id                String   @id @default(cuid())
+  referenceId       String   @unique
+  fullName          String
+  companyName       String
+  phone             String
+  phoneKey          String   @unique
+  email             String?
+  district          String   @default("Ernakulam")
+  unit              String?
+  membershipId      String?
+  nomineeName       String?
+  nomineeRelation   String?
+  aadhaarNumber     String?
+  panNumber         String?
+  notes             String?
+  status            String   @default("PENDING_CALL") // PENDING_CALL, CALLED, DOCS_COLLECTED, ENROLLED, NOT_INTERESTED
+  assignedExecutive String?
+  executiveNotes    String?
+  docsCollected     Boolean  @default(false)
+  feePaid           Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+

@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { AdminBroadcastDialog } from "@/components/AdminBroadcastDialog";
+import { AdminAshrayaTab } from "@/components/AdminAshrayaTab";
 import { Navbar } from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
 import {
@@ -92,6 +94,539 @@ type ProgramItem = {
     createdAt: string;
 };
 
+const canApproveRole = (role: string | undefined, type: "PRESIDENT" | "SECRETARY" | "TREASURER") => {
+    if (!role) return false;
+    if (role === "SUPER_ADMIN") return true;
+    return role === type;
+};
+
+interface MemberRowProps {
+    member: Member;
+    currentAdminRole?: string;
+    isMounted: boolean;
+    financialYearLabel: string;
+    signatures: {
+        presidentSignatureUrl: string | null;
+        secretarySignatureUrl: string | null;
+        treasurerSignatureUrl: string | null;
+        officialSealUrl: string | null;
+    };
+    busyLabel?: string;
+    isRequestingProof: boolean;
+    onSetBusy: (id: string, label: string | null) => void;
+    onMergeMember: (id: string, updated: Partial<Member>) => void;
+    onFetchMembers: () => void;
+    onUpdateApproval: (id: string, field: string, value: boolean) => void;
+    onDeleteMember: (id: string) => void;
+    onOpenPaymentLink: (member: Member) => void;
+    onSetRequestingProofId: (id: string | null) => void;
+}
+
+const MemberRow = memo(function MemberRow({
+    member,
+    currentAdminRole,
+    isMounted,
+    financialYearLabel,
+    signatures,
+    busyLabel,
+    isRequestingProof,
+    onSetBusy,
+    onMergeMember,
+    onFetchMembers,
+    onUpdateApproval,
+    onDeleteMember,
+    onOpenPaymentLink,
+    onSetRequestingProofId,
+}: MemberRowProps) {
+    const isBusy = Boolean(busyLabel);
+    const pendingPay = member.status === "PAYMENT_PENDING"
+        ? member.payments?.find((p: any) => p.status === "PENDING")
+        : undefined;
+
+    let pendingMeta: { payerName?: string; payerPhone?: string; screenshotUrl?: string } = {};
+    if (pendingPay?.breakdown) {
+        try {
+            pendingMeta = JSON.parse(pendingPay.breakdown) || {};
+        } catch {
+            /* ignore */
+        }
+    }
+    const utr = pendingPay?.transactionId || "";
+    const isRealUtr =
+        /^[A-Z0-9]{10,24}$/i.test(utr) &&
+        !utr.startsWith("PST_LINK_") &&
+        !utr.startsWith("EXISTING_PAID_");
+
+    return (
+        <TableRow className="border-slate-800 hover:bg-slate-800/40">
+            <TableCell className="font-medium text-slate-200 whitespace-normal break-words max-w-[200px]">
+                {member.companyName}
+            </TableCell>
+            <TableCell className="text-slate-300 whitespace-normal">
+                <div>{member.companyType}</div>
+                <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                    <span
+                        className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded border ${
+                            member.memberType === "EXISTING"
+                                ? "bg-amber-950/50 text-amber-300 border-amber-700/60"
+                                : "bg-blue-950/50 text-blue-300 border-blue-700/60"
+                        }`}
+                    >
+                        {member.memberType === "EXISTING" ? "EXISTING (₹1,416)" : "NEW (₹3,776)"}
+                    </span>
+                    {member.status !== "ACTIVE" && member.status !== "REJECTED" && (
+                        <button
+                            type="button"
+                            disabled={isBusy}
+                            className="text-[10px] text-slate-400 hover:text-white underline disabled:opacity-50"
+                            onClick={async () => {
+                                const targetType = member.memberType === "EXISTING" ? "NEW" : "EXISTING";
+                                const targetFee = targetType === "EXISTING" ? "₹1,416" : "₹3,776";
+                                if (!confirm(`Change ${member.companyName} to ${targetType} (${targetFee})?`)) return;
+                                onSetBusy(member.id, "Switching...");
+                                try {
+                                    const res = await fetch(`/api/admin/members/${member.id}/status`, {
+                                        method: "PUT",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({ memberType: targetType }),
+                                    });
+                                    const data = await res.json();
+                                    if (res.ok) {
+                                        if (data?.member) onMergeMember(member.id, data.member);
+                                        else onMergeMember(member.id, { memberType: targetType });
+                                    } else {
+                                        alert(data.message);
+                                    }
+                                } finally {
+                                    onSetBusy(member.id, null);
+                                }
+                            }}
+                        >
+                            {busyLabel === "Switching..." ? "Switching..." : "⇄ Switch"}
+                        </button>
+                    )}
+                </div>
+            </TableCell>
+            <TableCell className="whitespace-normal break-words max-w-[260px]">
+                <div className="font-medium text-slate-200">{member.primaryMobile}</div>
+                <div className="text-sm text-slate-400">{member.primaryEmail}</div>
+                <div className="text-xs text-slate-500 mt-1">
+                    {member.addressBuilding}, {member.addressArea}<br />
+                    {member.district}
+                </div>
+            </TableCell>
+            <TableCell>
+                <Badge variant={(member.status === "PENDING" || member.status === "PROFILE_PENDING") ? "outline" : member.status === "APPROVED" ? "default" : "destructive"}>
+                    {member.status}
+                </Badge>
+            </TableCell>
+            <TableCell>
+                <div className="flex gap-2 mb-2">
+                    {member.gstFile && (
+                        <Button size="sm" variant="ghost" className="h-6 px-2" onClick={() => openBase64File(member.gstFile)}>GST</Button>
+                    )}
+                    {member.photoFile && (
+                        <Button size="sm" variant="ghost" className="h-6 px-2" onClick={() => openBase64File(member.photoFile)}>Photo</Button>
+                    )}
+                </div>
+                {member.status === "ACTIVE" && isMounted && (
+                    <div className="flex flex-col gap-1 mt-1 pt-1 border-t border-slate-800">
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={isBusy}
+                            className="h-7 text-[11px] border-red-500/50 text-red-400 hover:bg-red-500/10"
+                            onClick={async () => {
+                                const reason = prompt("Reverse this payment back to 'Payment Pending'?\nEnter the reason (e.g., Payment was not from this member):");
+                                if (reason === null) return;
+                                if (!reason.trim()) { alert("A reason is required."); return; }
+                                onSetBusy(member.id, "Reversing...");
+                                try {
+                                    const res = await fetch(`/api/admin/members/${member.id}/reverse-payment`, {
+                                        method: "PUT",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({ reason }),
+                                    });
+                                    if (res.ok) onFetchMembers();
+                                    else alert((await res.json()).message);
+                                } finally {
+                                    onSetBusy(member.id, null);
+                                }
+                            }}
+                        >
+                            {busyLabel === "Reversing..." ? "Reversing..." : "Reverse Payment"}
+                        </Button>
+                        {false && (
+                            <PDFDownloadLink
+                                document={
+                                    <MemberIDCardDocument
+                                        companyName={member.companyName}
+                                        proprietorName={member.partners?.[0]?.name}
+                                        membershipId={member.membershipId || ""}
+                                        primaryMobile={member.primaryMobile}
+                                        primaryEmail={member.primaryEmail}
+                                        district={member.district || "Ernakulam"}
+                                        unit={member.unit || undefined}
+                                        profilePhoto={member.photoFile}
+                                        financialYear={financialYearLabel}
+                                        presidentSignatureUrl={signatures.presidentSignatureUrl}
+                                        secretarySignatureUrl={signatures.secretarySignatureUrl}
+                                        officialSealUrl={signatures.officialSealUrl}
+                                    />
+                                }
+                                fileName={`AKITDA_ID_Card_${member.membershipId}.pdf`}
+                                className="text-[11px] text-amber-400 hover:text-amber-300 font-semibold flex items-center gap-1"
+                            >
+                                {({ loading }) => (loading ? "..." : "🪪 ID Card")}
+                            </PDFDownloadLink>
+                        )}
+                        <PDFDownloadLink
+                            document={
+                                <MembershipCertificate
+                                    memberName={member.companyName}
+                                    membershipId={member.membershipId || ""}
+                                    financialYear={financialYearLabel}
+                                    presidentSignatureUrl={signatures.presidentSignatureUrl || undefined}
+                                    secretarySignatureUrl={signatures.secretarySignatureUrl || undefined}
+                                    treasurerSignatureUrl={signatures.treasurerSignatureUrl || undefined}
+                                    officialSealUrl={signatures.officialSealUrl || undefined}
+                                />
+                            }
+                            fileName={`AKITDA_Certificate_${member.membershipId}.pdf`}
+                            className="text-[11px] text-blue-400 hover:text-blue-300 font-semibold flex items-center gap-1"
+                        >
+                            {({ loading }) => (loading ? "..." : "📜 Certificate")}
+                        </PDFDownloadLink>
+                    </div>
+                )}
+            </TableCell>
+            <TableCell>
+                <div className="flex gap-4 items-center">
+                    <label className="flex items-center gap-1 text-sm">
+                        <input
+                            type="checkbox"
+                            checked={member.approvalPresident || false}
+                            onChange={(e) => onUpdateApproval(member.id, "approvalPresident", e.target.checked)}
+                            disabled={isBusy || !canApproveRole(currentAdminRole, "PRESIDENT")}
+                            className="w-4 h-4"
+                        /> P
+                    </label>
+                    <label className="flex items-center gap-1 text-sm">
+                        <input
+                            type="checkbox"
+                            checked={member.approvalSecretary || false}
+                            onChange={(e) => onUpdateApproval(member.id, "approvalSecretary", e.target.checked)}
+                            disabled={isBusy || !canApproveRole(currentAdminRole, "SECRETARY")}
+                            className="w-4 h-4"
+                        /> S
+                    </label>
+                    <label className="flex items-center gap-1 text-sm">
+                        <input
+                            type="checkbox"
+                            checked={member.approvalTreasurer || false}
+                            onChange={(e) => onUpdateApproval(member.id, "approvalTreasurer", e.target.checked)}
+                            disabled={isBusy || !canApproveRole(currentAdminRole, "TREASURER")}
+                            className="w-4 h-4"
+                        /> T
+                    </label>
+                </div>
+            </TableCell>
+            <TableCell>
+                <div className="flex flex-col gap-2 min-w-[140px] items-end">
+                    {member.status === "PAYMENT_PENDING" && (
+                        <div className="flex flex-col gap-2 w-full min-w-[180px]">
+                            <div className="text-xs text-blue-300 bg-blue-950/50 p-2 rounded text-left border border-blue-800/60 space-y-1">
+                                <div className="flex items-center justify-between font-semibold">
+                                    <span>Pending Check</span>
+                                    {pendingPay?.amount !== undefined && (
+                                        <span className="text-emerald-300 font-bold">₹{Number(pendingPay.amount).toLocaleString("en-IN")}</span>
+                                    )}
+                                </div>
+                                {isRealUtr ? (
+                                    <div className="text-[11px] font-mono text-amber-300 select-all">
+                                        UTR: {utr}
+                                    </div>
+                                ) : (
+                                    <div className="text-[11px] font-semibold text-red-400">
+                                        ⚠️ No UTR / Bank Ref submitted!
+                                    </div>
+                                )}
+                                {pendingMeta.payerName ? (
+                                    <div className="text-[11px] text-slate-200">
+                                        Paid By: <span className="font-semibold text-white">{pendingMeta.payerName}</span>
+                                        {pendingMeta.payerPhone ? ` (${pendingMeta.payerPhone})` : ""}
+                                    </div>
+                                ) : (
+                                    <div className="text-[10px] text-slate-400 italic">Payer name not provided</div>
+                                )}
+                                {pendingMeta.screenshotUrl ? (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="w-full h-6 text-[11px] mt-1 border-emerald-600/60 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-800 hover:text-white"
+                                        onClick={() => openBase64File(pendingMeta.screenshotUrl!)}
+                                    >
+                                        🖼️ View Payment Screenshot
+                                    </Button>
+                                ) : (
+                                    <div className="text-[10px] text-red-400 font-medium">
+                                        ⚠️ No screenshot uploaded
+                                    </div>
+                                )}
+                            </div>
+                            <Button
+                                size="sm"
+                                disabled={isBusy}
+                                className="bg-purple-600 hover:bg-purple-700 text-white w-full shadow"
+                                onClick={async () => {
+                                    const summary = `Verify payment for ${member.companyName}?\n\n• Amount: ₹${pendingPay?.amount ?? 0}\n• UTR: ${isRealUtr ? utr : "MISSING / NOT SUBMITTED"}\n• Paid By: ${pendingMeta.payerName || "Unknown"}\n• Screenshot: ${pendingMeta.screenshotUrl ? "Uploaded" : "MISSING"}\n\nConfirm this exact UTR & amount appear in the SBI bank statement?`;
+                                    if (!confirm(summary)) return;
+                                    onSetBusy(member.id, "Verifying...");
+                                    try {
+                                        const res = await fetch(`/api/admin/members/${member.id}/verify-payment`, { method: "PUT" });
+                                        const data = await res.json();
+                                        if (res.ok) {
+                                            onMergeMember(member.id, {
+                                                status: "ACTIVE",
+                                                membershipId: data.membershipId ?? member.membershipId,
+                                                payments: (member.payments || []).map((p: any) =>
+                                                    p.id === pendingPay?.id
+                                                        ? { ...p, status: "PAID", receiptNumber: data.receiptNumber ?? p.receiptNumber }
+                                                        : p
+                                                ),
+                                            });
+                                        } else {
+                                            alert(data.message);
+                                        }
+                                    } finally {
+                                        onSetBusy(member.id, null);
+                                    }
+                                }}
+                            >
+                                <Check className="w-4 h-4 mr-1" /> {busyLabel === "Verifying..." ? "Verifying..." : "Verify Payment"}
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="destructive"
+                                disabled={isBusy}
+                                className="w-full shadow"
+                                onClick={async () => {
+                                    const reason = prompt("Reason for declining (e.g., Payment not received / Cancelled):", "Payment not received in bank statement");
+                                    if (reason === null) return;
+                                    onSetBusy(member.id, "Declining...");
+                                    try {
+                                        const res = await fetch(`/api/admin/members/${member.id}/verify-payment`, {
+                                            method: "PUT",
+                                            headers: { "Content-Type": "application/json" },
+                                            body: JSON.stringify({ action: "DECLINE", reason }),
+                                        });
+                                        if (res.ok) {
+                                            onMergeMember(member.id, {
+                                                status: "APPROVED",
+                                                payments: (member.payments || []).map((p: any) =>
+                                                    p.id === pendingPay?.id ? { ...p, status: "DECLINED" } : p
+                                                ),
+                                            });
+                                        } else {
+                                            alert((await res.json()).message);
+                                        }
+                                    } finally {
+                                        onSetBusy(member.id, null);
+                                    }
+                                }}
+                            >
+                                {busyLabel === "Declining..." ? "Declining..." : "Decline"}
+                            </Button>
+                        </div>
+                    )}
+
+                    {(member.status === "PROFILE_PENDING" || member.status === "PENDING" || member.status === "APPROVED") && (
+                        <Button
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={async () => {
+                                let myRoleField = "";
+                                if (currentAdminRole === "PRESIDENT") myRoleField = "approvalPresident";
+                                else if (currentAdminRole === "SECRETARY") myRoleField = "approvalSecretary";
+                                else if (currentAdminRole === "TREASURER") myRoleField = "approvalTreasurer";
+
+                                if (myRoleField && !member[myRoleField as keyof Member]) {
+                                    onUpdateApproval(member.id, myRoleField, true);
+                                } else {
+                                    onSetBusy(member.id, "Approving...");
+                                    try {
+                                        const res = await fetch(`/api/admin/members/${member.id}/status`, {
+                                            method: "PUT",
+                                            headers: { "Content-Type": "application/json" },
+                                            body: JSON.stringify({ status: "APPROVED" }),
+                                        });
+                                        const data = await res.json();
+                                        if (res.ok) {
+                                            if (data?.member) onMergeMember(member.id, data.member);
+                                            else onMergeMember(member.id, { status: "APPROVED" });
+                                        } else {
+                                            alert(data?.message || "Need more approvals");
+                                        }
+                                    } finally {
+                                        onSetBusy(member.id, null);
+                                    }
+                                }
+                            }}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white w-full shadow"
+                        >
+                            <Check className="w-4 h-4 mr-1" /> {busyLabel === "Approving..." || busyLabel === "Updating..." ? busyLabel : "Vote / Approve"}
+                        </Button>
+                    )}
+
+                    {member.status === "APPROVED" && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={isBusy}
+                            className="border-blue-600/60 bg-blue-950/40 text-blue-200 hover:bg-blue-700 hover:text-white w-full text-xs"
+                            onClick={() => onOpenPaymentLink(member)}
+                        >
+                            📩 Resend Payment Msg
+                        </Button>
+                    )}
+
+                    {member.status !== "ACTIVE" && member.status !== "REJECTED" && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={isBusy || isRequestingProof}
+                            className="border-amber-600/70 bg-amber-950/35 text-amber-300 hover:bg-amber-700 hover:text-white w-full text-xs"
+                            onClick={async () => {
+                                if (
+                                    !confirm(
+                                        `Send separate "Upload Payment Screenshot & UTR" link via WhatsApp & Email to ${member.companyName} (${member.primaryMobile})?`
+                                    )
+                                ) {
+                                    return;
+                                }
+                                onSetRequestingProofId(member.id);
+                                try {
+                                    const res = await fetch(`/api/admin/members/${member.id}/request-proof`, {
+                                        method: "POST",
+                                    });
+                                    const d = await res.json();
+                                    alert(d.message || "Sent");
+                                } catch {
+                                    alert("Failed to send screenshot upload link.");
+                                } finally {
+                                    onSetRequestingProofId(null);
+                                }
+                            }}
+                        >
+                            {isRequestingProof ? "Sending..." : "📤 Ask Screenshot & UTR"}
+                        </Button>
+                    )}
+
+                    {member.memberType === "EXISTING" && member.status !== "ACTIVE" && member.status !== "REJECTED" && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={isBusy}
+                            className="border-cyan-700/60 bg-cyan-950/30 text-cyan-300 hover:bg-cyan-800 hover:text-white w-full text-xs"
+                            onClick={async () => {
+                                if (!confirm(`Mark ${member.companyName} as EXISTING PAID and activate without payment? (Requires 2 committee approvals)`)) return;
+                                onSetBusy(member.id, "Activating...");
+                                try {
+                                    const res = await fetch(`/api/admin/members/${member.id}/status`, {
+                                        method: "PUT",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({ markExistingPaid: true }),
+                                    });
+                                    const data = await res.json();
+                                    if (res.ok) {
+                                        if (data?.member) onMergeMember(member.id, data.member);
+                                        else onFetchMembers();
+                                    } else {
+                                        alert(data.message);
+                                    }
+                                } finally {
+                                    onSetBusy(member.id, null);
+                                }
+                            }}
+                        >
+                            {busyLabel === "Activating..." ? "Activating..." : "Existing Paid (Activate)"}
+                        </Button>
+                    )}
+
+                    {member.status === "REJECTED" && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={isBusy}
+                            className="border-emerald-600/60 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-800 hover:text-white w-full text-xs"
+                            onClick={async () => {
+                                if (!confirm(`Restore ${member.companyName}? It will return to its previous state (Active if already paid).`)) return;
+                                onSetBusy(member.id, "Restoring...");
+                                try {
+                                    const res = await fetch(`/api/admin/members/${member.id}/restore`, { method: "PUT" });
+                                    const data = await res.json();
+                                    alert(data.message);
+                                    if (res.ok) onFetchMembers();
+                                } finally {
+                                    onSetBusy(member.id, null);
+                                }
+                            }}
+                        >
+                            {busyLabel === "Restoring..." ? "Restoring..." : "↩️ Restore Member"}
+                        </Button>
+                    )}
+
+                    {member.status !== "REJECTED" && member.status !== "ACTIVE" && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={isBusy}
+                            className="border-red-900/50 bg-red-950/20 text-red-500 hover:bg-red-900 hover:text-white w-full"
+                            onClick={async () => {
+                                if (!confirm("Are you sure you want to reject this application?")) return;
+                                onSetBusy(member.id, "Rejecting...");
+                                try {
+                                    const res = await fetch(`/api/admin/members/${member.id}/status`, {
+                                        method: "PUT",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({ status: "REJECTED" }),
+                                    });
+                                    const data = await res.json();
+                                    if (res.ok) {
+                                        if (data?.member) onMergeMember(member.id, data.member);
+                                        else onMergeMember(member.id, { status: "REJECTED" });
+                                    } else {
+                                        alert(data.message);
+                                    }
+                                } catch (e) {
+                                    console.error(e);
+                                } finally {
+                                    onSetBusy(member.id, null);
+                                }
+                            }}
+                        >
+                            <X className="h-4 w-4 mr-1" /> {busyLabel === "Rejecting..." ? "Rejecting..." : "Reject"}
+                        </Button>
+                    )}
+
+                    {currentAdminRole === "SUPER_ADMIN" && (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={isBusy}
+                            className="text-slate-400 hover:bg-slate-800 hover:text-red-400 w-full"
+                            onClick={() => onDeleteMember(member.id)}
+                        >
+                            <Trash2 className="h-4 w-4 mr-1" /> {busyLabel === "Deleting..." ? "Deleting..." : "Delete"}
+                        </Button>
+                    )}
+                </div>
+            </TableCell>
+        </TableRow>
+    );
+});
+
 export default function AdminDashboard() {
     const router = useRouter();
     const [members, setMembers] = useState<Member[]>([]);
@@ -156,43 +691,19 @@ export default function AdminDashboard() {
     const [exportingAccounts, setExportingAccounts] = useState(false);
     const [requestingProofId, setRequestingProofId] = useState<string | null>(null);
     const [includeUtrInExport, setIncludeUtrInExport] = useState(false);
-    const [broadcastOpen, setBroadcastOpen] = useState(false);
-    const [broadcastAudience, setBroadcastAudience] = useState("ACTIVE");
-    const [broadcastMessage, setBroadcastMessage] = useState("");
-    const [broadcastTestMobile, setBroadcastTestMobile] = useState("");
-    const [sendingBroadcast, setSendingBroadcast] = useState(false);
-    const [sendingBroadcastTest, setSendingBroadcastTest] = useState(false);
-    const [broadcastCounts, setBroadcastCounts] = useState<Record<string, number>>({});
-    const [broadcastStatus, setBroadcastStatus] = useState<{
-        inProgress: boolean;
-        total: number;
-        sent: number;
-        failed: number;
-        audience: string;
-        startedAt: string | null;
-        finishedAt: string | null;
-    } | null>(null);
+    const [busyMembers, setBusyMembers] = useState<Record<string, string>>({});
 
-    async function fetchBroadcastStatus() {
-        try {
-            const res = await fetch("/api/admin/broadcast-whatsapp", { cache: "no-store" });
-            if (res.ok) {
-                const d = await res.json();
-                setBroadcastCounts(d.counts || {});
-                setBroadcastStatus(d.status || null);
+    const setMemberBusy = useCallback((id: string, label: string | null) => {
+        setBusyMembers((prev) => {
+            if (label === null) {
+                if (!(id in prev)) return prev;
+                const next = { ...prev };
+                delete next[id];
+                return next;
             }
-        } catch {
-            /* ignore */
-        }
-    }
-
-    useEffect(() => {
-        if (!broadcastOpen || !broadcastStatus?.inProgress) return;
-        const timer = setInterval(() => {
-            void fetchBroadcastStatus();
-        }, 2000);
-        return () => clearInterval(timer);
-    }, [broadcastOpen, broadcastStatus?.inProgress]);
+            return { ...prev, [id]: label };
+        });
+    }, []);
 
     async function checkWhatsAppStatus() {
         try {
@@ -472,51 +983,61 @@ export default function AdminDashboard() {
 
     // --- Member Actions ---
 
-    async function updateStatus(id: string, status: "APPROVED" | "REJECTED") {
-        try {
-            const res = await fetch(`/api/admin/members/${id}/status`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ status }),
-            });
-            if (res.ok) {
-                fetchMembers();
-            } else {
-                alert((await res.json()).message);
-            }
-        } catch (e) {
-            console.error(e);
-        }
-    }
+    const mergeUpdatedMember = useCallback((id: string, updated: Partial<Member>) => {
+        setMembers((prev) =>
+            prev.map((m) =>
+                m.id === id
+                    ? {
+                          ...m,
+                          ...updated,
+                          payments: updated.payments ?? m.payments,
+                          partners: updated.partners ?? m.partners,
+                      }
+                    : m
+            )
+        );
+    }, []);
 
-    async function updateApproval(id: string, field: string, value: boolean) {
-        setMembers(prev => prev.map(m => m.id === id ? { ...m, [field]: value } : m));
+    const updateApproval = useCallback(async (id: string, field: string, value: boolean) => {
+        setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, [field]: value } : m)));
+        setMemberBusy(id, "Updating...");
         try {
             const res = await fetch(`/api/admin/members/${id}/status`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ [field]: value }),
             });
-            if (!res.ok) {
-                alert((await res.json()).message);
+            const data = await res.json();
+            if (res.ok) {
+                if (data?.member) mergeUpdatedMember(id, data.member);
+            } else {
+                alert(data?.message || "Failed to update approval.");
                 fetchMembers();
             }
         } catch (e) {
             console.error(e);
             fetchMembers();
+        } finally {
+            setMemberBusy(id, null);
         }
-    }
+    }, [mergeUpdatedMember, setMemberBusy]);
 
-    async function deleteMember(id: string) {
+    const deleteMember = useCallback(async (id: string) => {
         if (!confirm("Are you sure you want to delete this member?")) return;
+        setMemberBusy(id, "Deleting...");
         try {
             const res = await fetch(`/api/admin/members/${id}`, { method: "DELETE" });
-            if (res.ok) fetchMembers();
-            else alert("Failed to delete member.");
+            if (res.ok) {
+                setMembers((prev) => prev.filter((m) => m.id !== id));
+            } else {
+                alert("Failed to delete member.");
+            }
         } catch (e) {
             console.error(e);
+        } finally {
+            setMemberBusy(id, null);
         }
-    }
+    }, [setMemberBusy]);
 
     const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -744,19 +1265,33 @@ export default function AdminDashboard() {
         }
     }
 
-    const canApprove = (role: string | undefined, type: "PRESIDENT" | "SECRETARY" | "TREASURER") => {
-        if (!role) return false;
-        if (role === "SUPER_ADMIN") return true;
-        return role === type;
-    };
 
-    const filteredMembers = members.filter(m =>
-        m.companyName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        m.primaryMobile?.includes(searchQuery) ||
-        m.membershipId?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        m.status?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        m.primaryEmail?.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+    const financialYearLabel = useMemo(() => getFinancialYear().label, []);
+
+    const openPaymentLinkModal = useCallback((member: Member) => {
+        const defaultType = member.memberType === "EXISTING" ? "RENEWAL" : "NEW";
+        setPaymentLinkMember(member);
+        setPaymentFeeType(defaultType);
+        setPaymentAmount(defaultType === "RENEWAL" ? "1416" : "3776");
+        setCustomPaymentUrl("");
+    }, []);
+
+    const fetchMembersCb = useCallback(() => {
+        void fetchMembers();
+    }, []);
+
+    const filteredMembers = useMemo(() => {
+        const q = searchQuery.toLowerCase();
+        if (!q) return members;
+        return members.filter(
+            (m) =>
+                m.companyName?.toLowerCase().includes(q) ||
+                m.primaryMobile?.includes(searchQuery) ||
+                m.membershipId?.toLowerCase().includes(q) ||
+                m.status?.toLowerCase().includes(q) ||
+                m.primaryEmail?.toLowerCase().includes(q)
+        );
+    }, [members, searchQuery]);
 
     if (loading) return <div className="p-8">Loading...</div>;
 
@@ -864,6 +1399,12 @@ export default function AdminDashboard() {
                             >
                                 Programs Board
                             </TabsTrigger>
+                            <TabsTrigger
+                                value="ashraya"
+                                className="px-6 py-2.5 rounded-lg data-[state=active]:bg-slate-800 data-[state=active]:text-amber-400 data-[state=active]:shadow-none font-medium text-slate-400 hover:text-slate-200"
+                            >
+                                Ashraya Scheme
+                            </TabsTrigger>
                             {currentAdmin?.role === "SUPER_ADMIN" && (
                                 <TabsTrigger
                                     value="office-bearers"
@@ -894,174 +1435,7 @@ export default function AdminDashboard() {
                     {/* --- MEMBERS TAB --- */}
                     <TabsContent value="members" className="space-y-4">
                         <div className="flex flex-wrap justify-end items-center gap-3">
-                            <Button
-                                onClick={() => {
-                                    setBroadcastOpen(true);
-                                    void fetchBroadcastStatus();
-                                }}
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-md"
-                            >
-                                📢 Broadcast WhatsApp
-                            </Button>
-                            <Dialog open={broadcastOpen} onOpenChange={setBroadcastOpen}>
-                                <DialogContent className="bg-slate-900 border-slate-800 text-white sm:max-w-lg">
-                                    <DialogHeader>
-                                        <DialogTitle className="text-emerald-400">📢 Broadcast WhatsApp Message</DialogTitle>
-                                    </DialogHeader>
-                                    <div className="space-y-4">
-                                        <div className="space-y-1.5">
-                                            <Label className="text-slate-300 text-xs">Target Members</Label>
-                                            <select
-                                                value={broadcastAudience}
-                                                onChange={(e) => setBroadcastAudience(e.target.value)}
-                                                className="w-full rounded-md bg-slate-950 border border-slate-700 text-white text-sm px-3 py-2"
-                                            >
-                                                <option value="ACTIVE">
-                                                    Active Members ({broadcastCounts.ACTIVE ?? 0})
-                                                </option>
-                                                <option value="ALL_NON_REJECTED">
-                                                    All Non-Rejected Members ({broadcastCounts.ALL_NON_REJECTED ?? 0})
-                                                </option>
-                                                <option value="APPROVED">
-                                                    Approved — Awaiting Payment ({broadcastCounts.APPROVED ?? 0})
-                                                </option>
-                                                <option value="PAYMENT_PENDING">
-                                                    Payment Pending Verification ({broadcastCounts.PAYMENT_PENDING ?? 0})
-                                                </option>
-                                                <option value="PENDING">
-                                                    Pending Approval ({broadcastCounts.PENDING ?? 0})
-                                                </option>
-                                                <option value="EXISTING">
-                                                    Existing Members ({broadcastCounts.EXISTING ?? 0})
-                                                </option>
-                                                <option value="NEW">
-                                                    New Members ({broadcastCounts.NEW ?? 0})
-                                                </option>
-                                            </select>
-                                        </div>
-
-                                        <div className="space-y-1.5">
-                                            <Label htmlFor="broadcastMsg" className="text-slate-300 text-xs">
-                                                Message (supports *bold*, {"{name}"}, {"{company}"})
-                                            </Label>
-                                            <textarea
-                                                id="broadcastMsg"
-                                                rows={5}
-                                                value={broadcastMessage}
-                                                onChange={(e) => setBroadcastMessage(e.target.value)}
-                                                placeholder={"Dear {name},\n\nImportant announcement from AKITDA Ernakulam..."}
-                                                className="w-full rounded-md bg-slate-950 border border-slate-700 text-white text-sm p-3 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                                            />
-                                        </div>
-
-                                        <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3 space-y-2">
-                                            <Label className="text-slate-400 text-xs">Test on Your Own WhatsApp First (Optional)</Label>
-                                            <div className="flex gap-2">
-                                                <Input
-                                                    value={broadcastTestMobile}
-                                                    onChange={(e) => setBroadcastTestMobile(e.target.value)}
-                                                    placeholder="10-digit WhatsApp mobile"
-                                                    className="bg-slate-900 border-slate-700 text-white text-sm"
-                                                />
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    disabled={sendingBroadcastTest || !broadcastMessage.trim()}
-                                                    className="border-slate-700 text-slate-200 hover:bg-slate-800 shrink-0"
-                                                    onClick={async () => {
-                                                        setSendingBroadcastTest(true);
-                                                        try {
-                                                            const res = await fetch("/api/admin/broadcast-whatsapp", {
-                                                                method: "POST",
-                                                                headers: { "Content-Type": "application/json" },
-                                                                body: JSON.stringify({
-                                                                    audience: "TEST",
-                                                                    testMobile: broadcastTestMobile,
-                                                                    message: broadcastMessage,
-                                                                }),
-                                                            });
-                                                            const d = await res.json();
-                                                            alert(d.message || "Done");
-                                                        } catch {
-                                                            alert("Failed to send test WhatsApp.");
-                                                        } finally {
-                                                            setSendingBroadcastTest(false);
-                                                        }
-                                                    }}
-                                                >
-                                                    {sendingBroadcastTest ? "Sending..." : "Send Test"}
-                                                </Button>
-                                            </div>
-                                        </div>
-
-                                        {broadcastStatus && (broadcastStatus.inProgress || broadcastStatus.total > 0) && (
-                                            <div className="rounded-lg border border-slate-800 bg-slate-950 p-3 text-xs space-y-1">
-                                                <div className="flex justify-between font-medium">
-                                                    <span className={broadcastStatus.inProgress ? "text-amber-400" : "text-emerald-400"}>
-                                                        {broadcastStatus.inProgress ? "⏳ Sending Broadcast..." : "✅ Last Broadcast Complete"}
-                                                    </span>
-                                                    <span className="text-slate-300">
-                                                        {broadcastStatus.sent} sent / {broadcastStatus.failed} failed (of {broadcastStatus.total})
-                                                    </span>
-                                                </div>
-                                                <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
-                                                    <div
-                                                        className="bg-emerald-500 h-full transition-all"
-                                                        style={{
-                                                            width: `${
-                                                                broadcastStatus.total > 0
-                                                                    ? Math.round(((broadcastStatus.sent + broadcastStatus.failed) / broadcastStatus.total) * 100)
-                                                                    : 0
-                                                            }%`,
-                                                        }}
-                                                    />
-                                                </div>
-                                            </div>
-                                        )}
-
-                                        <div className="flex justify-end gap-2 pt-1">
-                                            <Button type="button" variant="ghost" onClick={() => setBroadcastOpen(false)}>
-                                                Close
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                disabled={sendingBroadcast || Boolean(broadcastStatus?.inProgress) || !broadcastMessage.trim()}
-                                                className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                                                onClick={async () => {
-                                                    const count = broadcastCounts[broadcastAudience] ?? 0;
-                                                    if (!confirm(`Send this WhatsApp message to ${count} members?`)) return;
-                                                    setSendingBroadcast(true);
-                                                    try {
-                                                        const res = await fetch("/api/admin/broadcast-whatsapp", {
-                                                            method: "POST",
-                                                            headers: { "Content-Type": "application/json" },
-                                                            body: JSON.stringify({
-                                                                audience: broadcastAudience,
-                                                                message: broadcastMessage,
-                                                            }),
-                                                        });
-                                                        const d = await res.json();
-                                                        if (!res.ok) {
-                                                            alert(d.message || "Failed to start broadcast.");
-                                                        } else {
-                                                            if (d.status) setBroadcastStatus(d.status);
-                                                            void fetchBroadcastStatus();
-                                                        }
-                                                    } catch {
-                                                        alert("Failed to start broadcast.");
-                                                    } finally {
-                                                        setSendingBroadcast(false);
-                                                    }
-                                                }}
-                                            >
-                                                {sendingBroadcast || broadcastStatus?.inProgress
-                                                    ? "Broadcasting..."
-                                                    : `Send to ${broadcastCounts[broadcastAudience] ?? 0} Members`}
-                                            </Button>
-                                        </div>
-                                    </div>
-                                </DialogContent>
-                            </Dialog>
+                            <AdminBroadcastDialog />
                             <div>
                                 <input type="file" id="excel-upload" accept=".xlsx, .xls, .csv" className="hidden" onChange={handleFileUpload} disabled={importing} />
                                 <Button asChild className="bg-blue-600 hover:bg-blue-700 cursor-pointer text-white shadow-md">
@@ -1111,382 +1485,23 @@ export default function AdminDashboard() {
                                             </TableRow>
                                         ) : (
                                             filteredMembers.map((member) => (
-                                                <TableRow key={member.id} className="border-slate-800 hover:bg-slate-800/40">
-                                                    <TableCell className="font-medium text-slate-200 whitespace-normal break-words max-w-[200px]">{member.companyName}</TableCell>
-                                                    <TableCell className="text-slate-300 whitespace-normal">
-                                                        <div>{member.companyType}</div>
-                                                        <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                                                            <span
-                                                                className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded border ${
-                                                                    member.memberType === "EXISTING"
-                                                                        ? "bg-amber-950/50 text-amber-300 border-amber-700/60"
-                                                                        : "bg-blue-950/50 text-blue-300 border-blue-700/60"
-                                                                }`}
-                                                            >
-                                                                {member.memberType === "EXISTING" ? "EXISTING (₹1,416)" : "NEW (₹3,776)"}
-                                                            </span>
-                                                            {member.status !== "ACTIVE" && member.status !== "REJECTED" && (
-                                                                <button
-                                                                    type="button"
-                                                                    className="text-[10px] text-slate-400 hover:text-white underline"
-                                                                    onClick={async () => {
-                                                                        const targetType = member.memberType === "EXISTING" ? "NEW" : "EXISTING";
-                                                                        const targetFee = targetType === "EXISTING" ? "₹1,416" : "₹3,776";
-                                                                        if (!confirm(`Change ${member.companyName} to ${targetType} (${targetFee})?`)) return;
-                                                                        const res = await fetch(`/api/admin/members/${member.id}/status`, {
-                                                                            method: "PUT",
-                                                                            headers: { "Content-Type": "application/json" },
-                                                                            body: JSON.stringify({ memberType: targetType }),
-                                                                        });
-                                                                        if (res.ok) fetchMembers();
-                                                                        else alert((await res.json()).message);
-                                                                    }}
-                                                                >
-                                                                    ⇄ Switch
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                    </TableCell>
-                                                    <TableCell className="whitespace-normal break-words max-w-[260px]">
-                                                        <div className="font-medium text-slate-200">{member.primaryMobile}</div>
-                                                        <div className="text-sm text-slate-400">{member.primaryEmail}</div>
-                                                        <div className="text-xs text-slate-500 mt-1">
-                                                            {member.addressBuilding}, {member.addressArea}<br />
-                                                            {member.district}
-                                                        </div>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <Badge variant={(member.status === "PENDING" || member.status === "PROFILE_PENDING") ? "outline" : member.status === "APPROVED" ? "default" : "destructive"}>
-                                                            {member.status}
-                                                        </Badge>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                         <div className="flex gap-2 mb-2">
-                                                             {member.gstFile && (
-                                                                 <Button size="sm" variant="ghost" className="h-6 px-2" onClick={() => openBase64File(member.gstFile)}>GST</Button>
-                                                             )}
-                                                             {member.photoFile && (
-                                                                 <Button size="sm" variant="ghost" className="h-6 px-2" onClick={() => openBase64File(member.photoFile)}>Photo</Button>
-                                                             )}
-                                                         </div>
-                                                         {member.status === "ACTIVE" && isMounted && (
-                                                             <div className="flex flex-col gap-1 mt-1 pt-1 border-t border-slate-800">
-                                                                 <Button size="sm" variant="outline" className="h-7 text-[11px] border-red-500/50 text-red-400 hover:bg-red-500/10" onClick={async () => {
-    const reason = prompt("Reverse this payment back to 'Payment Pending'?\nEnter the reason (e.g., Payment was not from this member):");
-    if (reason === null) return;
-    if (!reason.trim()) { alert("A reason is required."); return; }
-    const res = await fetch(`/api/admin/members/${member.id}/reverse-payment`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason }),
-    });
-    if (res.ok) fetchMembers();
-    else alert((await res.json()).message);
-}}>
-    Reverse Payment
-</Button>{false && (
-                                                                 <PDFDownloadLink
-                                                                     document={
-                                                                         <MemberIDCardDocument
-                                                                             companyName={member.companyName}
-                                                                             proprietorName={member.partners?.[0]?.name}
-                                                                             membershipId={member.membershipId || ""}
-                                                                             primaryMobile={member.primaryMobile}
-                                                                             primaryEmail={member.primaryEmail}
-                                                                             district={member.district || "Ernakulam"}
-                                                                             unit={member.unit || undefined}
-                                                                             profilePhoto={member.photoFile}
-                                                                             financialYear={getFinancialYear().label}
-                                                                             presidentSignatureUrl={signatures.presidentSignatureUrl}
-                                                                             secretarySignatureUrl={signatures.secretarySignatureUrl}
-                                                                             officialSealUrl={signatures.officialSealUrl}
-                                                                         />
-                                                                     }
-                                                                     fileName={`AKITDA_ID_Card_${member.membershipId}.pdf`}
-                                                                     className="text-[11px] text-amber-400 hover:text-amber-300 font-semibold flex items-center gap-1"
-                                                                 >
-                                                                     {({ loading }) => (loading ? "..." : "🪪 ID Card")}
-                                                                 </PDFDownloadLink>
-                                                                 )}
-                                                                 <PDFDownloadLink
-                                                                     document={
-                                                                         <MembershipCertificate
-                                                                             memberName={member.companyName}
-                                                                             membershipId={member.membershipId || ""}
-                                                                             financialYear={getFinancialYear().label}
-                                                                             presidentSignatureUrl={signatures.presidentSignatureUrl || undefined}
-                                                                             secretarySignatureUrl={signatures.secretarySignatureUrl || undefined}
-                                                                             treasurerSignatureUrl={signatures.treasurerSignatureUrl || undefined}
-                                                                             officialSealUrl={signatures.officialSealUrl || undefined}
-                                                                         />
-                                                                     }
-                                                                     fileName={`AKITDA_Certificate_${member.membershipId}.pdf`}
-                                                                     className="text-[11px] text-blue-400 hover:text-blue-300 font-semibold flex items-center gap-1"
-                                                                 >
-                                                                     {({ loading }) => (loading ? "..." : "📜 Certificate")}
-                                                                 </PDFDownloadLink>
-                                                             </div>
-                                                         )}
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <div className="flex gap-4 items-center">
-                                                            <label className="flex items-center gap-1 text-sm">
-                                                                <input
-                                                                    type="checkbox"
-                                                                    checked={member.approvalPresident || false}
-                                                                    onChange={(e) => updateApproval(member.id, "approvalPresident", e.target.checked)}
-                                                                    disabled={!canApprove(currentAdmin?.role, "PRESIDENT")}
-                                                                    className="w-4 h-4"
-                                                                /> P
-                                                            </label>
-                                                            <label className="flex items-center gap-1 text-sm">
-                                                                <input
-                                                                    type="checkbox"
-                                                                    checked={member.approvalSecretary || false}
-                                                                    onChange={(e) => updateApproval(member.id, "approvalSecretary", e.target.checked)}
-                                                                    disabled={!canApprove(currentAdmin?.role, "SECRETARY")}
-                                                                    className="w-4 h-4"
-                                                                /> S
-                                                            </label>
-                                                            <label className="flex items-center gap-1 text-sm">
-                                                                <input
-                                                                    type="checkbox"
-                                                                    checked={member.approvalTreasurer || false}
-                                                                    onChange={(e) => updateApproval(member.id, "approvalTreasurer", e.target.checked)}
-                                                                    disabled={!canApprove(currentAdmin?.role, "TREASURER")}
-                                                                    className="w-4 h-4"
-                                                                /> T
-                                                            </label>
-                                                        </div>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <div className="flex flex-col gap-2 min-w-[140px] items-end">
-                                                            {/* Verify Payment Logic */}
-                                                            {member.status === "PAYMENT_PENDING" && (() => {
-                                                                const pendingPay = member.payments?.find((p: any) => p.status === "PENDING");
-                                                                let meta: { payerName?: string; payerPhone?: string; screenshotUrl?: string } = {};
-                                                                if (pendingPay?.breakdown) {
-                                                                    try {
-                                                                        meta = JSON.parse(pendingPay.breakdown) || {};
-                                                                    } catch { /* ignore */ }
-                                                                }
-                                                                const utr = pendingPay?.transactionId || "";
-                                                                const isRealUtr =
-                                                                    /^[A-Z0-9]{10,24}$/i.test(utr) &&
-                                                                    !utr.startsWith("PST_LINK_") &&
-                                                                    !utr.startsWith("EXISTING_PAID_");
-                                                                return (
-                                                                    <div className="flex flex-col gap-2 w-full min-w-[180px]">
-                                                                        <div className="text-xs text-blue-300 bg-blue-950/50 p-2 rounded text-left border border-blue-800/60 space-y-1">
-                                                                            <div className="flex items-center justify-between font-semibold">
-                                                                                <span>Pending Check</span>
-                                                                                {pendingPay?.amount !== undefined && (
-                                                                                    <span className="text-emerald-300 font-bold">₹{Number(pendingPay.amount).toLocaleString("en-IN")}</span>
-                                                                                )}
-                                                                            </div>
-                                                                            {isRealUtr ? (
-                                                                                <div className="text-[11px] font-mono text-amber-300 select-all">
-                                                                                    UTR: {utr}
-                                                                                </div>
-                                                                            ) : (
-                                                                                <div className="text-[11px] font-semibold text-red-400">
-                                                                                    ⚠️ No UTR / Bank Ref submitted!
-                                                                                </div>
-                                                                            )}
-                                                                            {meta.payerName ? (
-                                                                                <div className="text-[11px] text-slate-200">
-                                                                                    Paid By: <span className="font-semibold text-white">{meta.payerName}</span>
-                                                                                    {meta.payerPhone ? ` (${meta.payerPhone})` : ""}
-                                                                                </div>
-                                                                            ) : (
-                                                                                <div className="text-[10px] text-slate-400 italic">Payer name not provided</div>
-                                                                            )}
-                                                                            {meta.screenshotUrl ? (
-                                                                                <Button
-                                                                                    type="button"
-                                                                                    size="sm"
-                                                                                    variant="outline"
-                                                                                    className="w-full h-6 text-[11px] mt-1 border-emerald-600/60 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-800 hover:text-white"
-                                                                                    onClick={() => openBase64File(meta.screenshotUrl!)}
-                                                                                >
-                                                                                    🖼️ View Payment Screenshot
-                                                                                </Button>
-                                                                            ) : (
-                                                                                <div className="text-[10px] text-red-400 font-medium">
-                                                                                    ⚠️ No screenshot uploaded
-                                                                                </div>
-                                                                            )}
-                                                                        </div>
-                                                                        <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white w-full shadow" onClick={async () => {
-                                                                            const summary = `Verify payment for ${member.companyName}?\n\n• Amount: ₹${pendingPay?.amount ?? 0}\n• UTR: ${isRealUtr ? utr : "MISSING / NOT SUBMITTED"}\n• Paid By: ${meta.payerName || "Unknown"}\n• Screenshot: ${meta.screenshotUrl ? "Uploaded" : "MISSING"}\n\nConfirm this exact UTR & amount appear in the SBI bank statement?`;
-                                                                            if (!confirm(summary)) return;
-                                                                            const res = await fetch(`/api/admin/members/${member.id}/verify-payment`, { method: "PUT" });
-                                                                            if (res.ok) fetchMembers();
-                                                                            else alert((await res.json()).message);
-                                                                        }}>
-                                                                            <Check className="w-4 h-4 mr-1" /> Verify Payment
-                                                                        </Button>
-                                                                        <Button size="sm" variant="destructive" className="w-full shadow" onClick={async () => {
-                                                                            const reason = prompt("Reason for declining (e.g., Payment not received / Cancelled):", "Payment not received in bank statement");
-                                                                            if (reason === null) return;
-                                                                            const res = await fetch(`/api/admin/members/${member.id}/verify-payment`, {
-                                                                                method: "PUT",
-                                                                                headers: { "Content-Type": "application/json" },
-                                                                                body: JSON.stringify({ action: "DECLINE", reason }),
-                                                                            });
-                                                                            if (res.ok) fetchMembers();
-                                                                            else alert((await res.json()).message);
-                                                                        }}>
-                                                                            Decline
-                                                                        </Button>
-                                                                    </div>
-                                                                );
-                                                            })()}
-
-                                                            {(member.status === "PROFILE_PENDING" || member.status === "PENDING" || member.status === "APPROVED") && (
-                                                                <Button
-                                                                    size="sm"
-                                                                    onClick={() => {
-                                                                        const role = currentAdmin?.role;
-                                                                        let myRoleField = "";
-                                                                        if (role === "PRESIDENT") myRoleField = "approvalPresident";
-                                                                        else if (role === "SECRETARY") myRoleField = "approvalSecretary";
-                                                                        else if (role === "TREASURER") myRoleField = "approvalTreasurer";
-
-                                                                        if (myRoleField && !member[myRoleField as keyof Member]) {
-                                                                            updateApproval(member.id, myRoleField, true);
-                                                                        } else {
-                                                                            // If already voted, or super admin, try to finalize
-                                                                            fetch(`/api/admin/members/${member.id}/status`, {
-                                                                                method: "PUT",
-                                                                                headers: { "Content-Type": "application/json" },
-                                                                                body: JSON.stringify({ status: "APPROVED" }),
-                                                                            }).then(res => { if (res.ok) fetchMembers(); else alert("Need more approvals"); });
-                                                                        }
-                                                                    }}
-                                                                    className="bg-emerald-600 hover:bg-emerald-700 text-white w-full shadow"
-                                                                >
-                                                                    <Check className="w-4 h-4 mr-1" /> Vote / Approve
-                                                                </Button>
-                                                            )}
-
-                                                            {member.status === "APPROVED" && (
-                                                                <Button
-                                                                    size="sm"
-                                                                    variant="outline"
-                                                                    className="border-blue-600/60 bg-blue-950/40 text-blue-200 hover:bg-blue-700 hover:text-white w-full text-xs"
-                                                                    onClick={() => {
-                                                                        const defaultType = member.memberType === "EXISTING" ? "RENEWAL" : "NEW";
-                                                                        setPaymentLinkMember(member);
-                                                                        setPaymentFeeType(defaultType);
-                                                                        setPaymentAmount(defaultType === "RENEWAL" ? "1416" : "3776");
-                                                                        setCustomPaymentUrl("");
-                                                                    }}
-                                                                >
-                                                                    📩 Resend Payment Msg
-                                                                </Button>
-                                                            )}
-
-                                                            {member.status !== "ACTIVE" && member.status !== "REJECTED" && (
-                                                                <Button
-                                                                    size="sm"
-                                                                    variant="outline"
-                                                                    disabled={requestingProofId === member.id}
-                                                                    className="border-amber-600/70 bg-amber-950/35 text-amber-300 hover:bg-amber-700 hover:text-white w-full text-xs"
-                                                                    onClick={async () => {
-                                                                        if (
-                                                                            !confirm(
-                                                                                `Send separate "Upload Payment Screenshot & UTR" link via WhatsApp & Email to ${member.companyName} (${member.primaryMobile})?`
-                                                                            )
-                                                                        ) {
-                                                                            return;
-                                                                        }
-                                                                        setRequestingProofId(member.id);
-                                                                        try {
-                                                                            const res = await fetch(`/api/admin/members/${member.id}/request-proof`, {
-                                                                                method: "POST",
-                                                                            });
-                                                                            const d = await res.json();
-                                                                            alert(d.message || "Sent");
-                                                                        } catch {
-                                                                            alert("Failed to send screenshot upload link.");
-                                                                        } finally {
-                                                                            setRequestingProofId(null);
-                                                                        }
-                                                                    }}
-                                                                >
-                                                                    {requestingProofId === member.id ? "Sending..." : "📤 Ask Screenshot & UTR"}
-                                                                </Button>
-                                                            )}
-
-                                                            {member.memberType === "EXISTING" && member.status !== "ACTIVE" && member.status !== "REJECTED" && (
-                                                                <Button
-                                                                    size="sm"
-                                                                    variant="outline"
-                                                                    className="border-cyan-700/60 bg-cyan-950/30 text-cyan-300 hover:bg-cyan-800 hover:text-white w-full text-xs"
-                                                                    onClick={async () => {
-                                                                        if (!confirm(`Mark ${member.companyName} as EXISTING PAID and activate without payment? (Requires 2 committee approvals)`)) return;
-                                                                        const res = await fetch(`/api/admin/members/${member.id}/status`, {
-                                                                            method: "PUT",
-                                                                            headers: { "Content-Type": "application/json" },
-                                                                            body: JSON.stringify({ markExistingPaid: true }),
-                                                                        });
-                                                                        if (res.ok) fetchMembers();
-                                                                        else alert((await res.json()).message);
-                                                                    }}
-                                                                >
-                                                                    Existing Paid (Activate)
-                                                                </Button>
-                                                            )}
-
-                                                            {member.status === "REJECTED" && (
-                                                                <Button
-                                                                    size="sm"
-                                                                    variant="outline"
-                                                                    className="border-emerald-600/60 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-800 hover:text-white w-full text-xs"
-                                                                    onClick={async () => {
-                                                                        if (!confirm(`Restore ${member.companyName}? It will return to its previous state (Active if already paid).`)) return;
-                                                                        const res = await fetch(`/api/admin/members/${member.id}/restore`, { method: "PUT" });
-                                                                        const data = await res.json();
-                                                                        alert(data.message);
-                                                                        if (res.ok) fetchMembers();
-                                                                    }}
-                                                                >
-                                                                    ↩️ Restore Member
-                                                                </Button>
-                                                            )}
-
-                                                            {member.status !== "REJECTED" && member.status !== "ACTIVE" && (
-                                                                <Button
-                                                                    size="sm"
-                                                                    variant="outline"
-                                                                    className="border-red-900/50 bg-red-950/20 text-red-500 hover:bg-red-900 hover:text-white w-full"
-                                                                    onClick={async () => {
-                                                                        if (!confirm("Are you sure you want to reject this application?")) return;
-                                                                        try {
-                                                                            const res = await fetch(`/api/admin/members/${member.id}/status`, {
-                                                                                method: "PUT",
-                                                                                headers: { "Content-Type": "application/json" },
-                                                                                body: JSON.stringify({ status: "REJECTED" }),
-                                                                            });
-                                                                            if (res.ok) fetchMembers();
-                                                                        } catch (e) {
-                                                                            console.error(e);
-                                                                        }
-                                                                    }}
-                                                                >
-                                                                    <X className="h-4 w-4 mr-1" /> Reject
-                                                                </Button>
-                                                            )}
-
-                                                            {currentAdmin?.role === "SUPER_ADMIN" && (
-                                                                <Button size="sm" variant="ghost" className="text-slate-400 hover:bg-slate-800 hover:text-red-400 w-full" onClick={() => deleteMember(member.id)}>
-                                                                    <Trash2 className="h-4 w-4 mr-1" /> Delete
-                                                                </Button>
-                                                            )}
-                                                        </div>
-                                                    </TableCell>
-                                                </TableRow>
+                                                <MemberRow
+                                                    key={member.id}
+                                                    member={member}
+                                                    currentAdminRole={currentAdmin?.role}
+                                                    isMounted={isMounted}
+                                                    financialYearLabel={financialYearLabel}
+                                                    signatures={signatures}
+                                                    busyLabel={busyMembers[member.id]}
+                                                    isRequestingProof={requestingProofId === member.id}
+                                                    onSetBusy={setMemberBusy}
+                                                    onMergeMember={mergeUpdatedMember}
+                                                    onFetchMembers={fetchMembersCb}
+                                                    onUpdateApproval={updateApproval}
+                                                    onDeleteMember={deleteMember}
+                                                    onOpenPaymentLink={openPaymentLinkModal}
+                                                    onSetRequestingProofId={setRequestingProofId}
+                                                />
                                             ))
                                         )}
                                     </TableBody>
@@ -2578,6 +2593,11 @@ export default function AdminDashboard() {
                             </div>
                         </TabsContent>
                     )}
+
+                    {/* --- ASHRAYA SCHEME TAB --- */}
+                    <TabsContent value="ashraya" className="space-y-4">
+                        <AdminAshrayaTab />
+                    </TabsContent>
                 </Tabs>
             </main>
 
