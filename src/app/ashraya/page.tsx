@@ -231,8 +231,7 @@ export default function AshrayaPage() {
                             <span>
                                 Interested members can register or update their details below. A{" "}
                                 <strong className="text-[#f3c969]">Snehasparsham Executive</strong> from the Executive Committee
-                                will call you shortly to collect your{" "}
-                                <strong className="text-[#f3c969]">Aadhaar &amp; PAN</strong> details.
+                                will call you shortly for further details.
                             </span>
                         </div>
                     </div>
@@ -252,7 +251,7 @@ export default function AshrayaPage() {
                             </h2>
                             <p className="text-sm sm:text-base text-slate-700 max-w-xl">
                                 Your interest in the AKITDA Ashraya Family Protection Scheme has been recorded. A{" "}
-                                <strong>Snehasparsham Executive</strong> will call you shortly to collect your Aadhaar &amp; PAN details.
+                                <strong>Snehasparsham Executive</strong> will call you shortly for further details.
                             </p>
                         </div>
 
