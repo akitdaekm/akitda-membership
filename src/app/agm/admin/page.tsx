@@ -18,6 +18,7 @@ import {
     X,
 } from "lucide-react";
 import AgmScannerStation from "@/components/AgmScannerStation";
+import { AgmBroadcastDialog } from "@/components/AgmBroadcastDialog";
 
 interface AgmRegistrationRow {
     id: string;
@@ -326,6 +327,7 @@ export default function AgmAdminPage() {
                         <h1 className="text-2xl font-bold text-white mt-0.5">AGM Admin &amp; Check-In Station</h1>
                     </div>
                     <div className="flex flex-wrap items-center gap-2.5">
+                        <AgmBroadcastDialog />
                         <Link
                             href="/agm"
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-xs font-semibold text-slate-300"
