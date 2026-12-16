@@ -3,6 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { AdminBroadcastDialog } from "@/components/AdminBroadcastDialog";
 import { AdminAshrayaTab } from "@/components/AdminAshrayaTab";
+import { AdminVisitorReportTab } from "@/components/AdminVisitorReportTab";
 import { Navbar } from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
 import {
@@ -1422,6 +1423,12 @@ export default function AdminDashboard() {
                             >
                                 Ashraya Scheme
                             </TabsTrigger>
+                            <TabsTrigger
+                                value="visitors"
+                                className="px-6 py-2.5 rounded-lg data-[state=active]:bg-slate-800 data-[state=active]:text-emerald-400 data-[state=active]:shadow-none font-medium text-slate-400 hover:text-slate-200"
+                            >
+                                Visitors Report
+                            </TabsTrigger>
                             {currentAdmin?.role === "SUPER_ADMIN" && (
                                 <TabsTrigger
                                     value="office-bearers"
@@ -2615,6 +2622,11 @@ export default function AdminDashboard() {
                     {/* --- ASHRAYA SCHEME TAB --- */}
                     <TabsContent value="ashraya" className="space-y-4">
                         <AdminAshrayaTab />
+                    </TabsContent>
+
+                    {/* --- VISITORS REPORT TAB --- */}
+                    <TabsContent value="visitors" className="space-y-4">
+                        <AdminVisitorReportTab />
                     </TabsContent>
                 </Tabs>
             </main>

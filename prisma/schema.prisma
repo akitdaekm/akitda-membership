@@ -172,4 +172,16 @@ model AshrayaRegistration {
   updatedAt         DateTime @updatedAt
 }
 
+model SiteVisit {
+  id        String   @id @default(cuid())
+  visitorId String
+  path      String
+  userAgent String?
+  visitedAt DateTime @default(now())
+
+  @@index([visitedAt])
+  @@index([visitorId])
+  @@index([path])
+}
+
 
