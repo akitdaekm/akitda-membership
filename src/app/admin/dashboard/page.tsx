@@ -49,6 +49,8 @@ type Member = {
     gstNumber: string;
     gstFile: string;
     photoFile: string;
+    profilePhoto?: string | null;
+    validUntil?: string | null;
     joinedAt: string;
     addressBuilding: string;
     addressArea: string;
@@ -57,7 +59,7 @@ type Member = {
     approvalPresident?: boolean;
     approvalSecretary?: boolean;
     approvalTreasurer?: boolean;
-    partners?: { name: string; phone?: string; email?: string }[];
+    partners?: { name: string; phone?: string; email?: string; photoFile?: string | null }[];
     payments?: any[];
     pincode?: string;
 };
@@ -120,6 +122,7 @@ interface MemberRowProps {
     onDeleteMember: (id: string) => void;
     onOpenPaymentLink: (member: Member) => void;
     onSetRequestingProofId: (id: string | null) => void;
+    onSelectMember: (member: Member) => void;
 }
 
 const MemberRow = memo(function MemberRow({
@@ -137,6 +140,7 @@ const MemberRow = memo(function MemberRow({
     onDeleteMember,
     onOpenPaymentLink,
     onSetRequestingProofId,
+    onSelectMember,
 }: MemberRowProps) {
     const isBusy = Boolean(busyLabel);
     const pendingPay = member.status === "PAYMENT_PENDING"
@@ -160,7 +164,17 @@ const MemberRow = memo(function MemberRow({
     return (
         <TableRow className="border-slate-800 hover:bg-slate-800/40">
             <TableCell className="font-medium text-slate-200 whitespace-normal break-words max-w-[200px]">
-                {member.companyName}
+                <button
+                    type="button"
+                    onClick={() => onSelectMember(member)}
+                    className="text-left font-medium text-slate-200 hover:text-amber-400 hover:underline transition-colors cursor-pointer"
+                    title="Click to view complete member details"
+                >
+                    {member.companyName}
+                </button>
+                {member.membershipId && (
+                    <div className="text-[11px] font-mono text-amber-400/90 mt-0.5">{member.membershipId}</div>
+                )}
             </TableCell>
             <TableCell className="text-slate-300 whitespace-normal">
                 <div>{member.companyType}</div>
@@ -643,6 +657,7 @@ export default function AdminDashboard() {
 
     // Dialog States for Upcoming Programs Board
     const [isProgramDialogOpen, setIsProgramDialogOpen] = useState(false);
+    const [selectedMember, setSelectedMember] = useState<Member | null>(null);
     const [paymentLinkMember, setPaymentLinkMember] = useState<Member | null>(null);
     const [paymentFeeType, setPaymentFeeType] = useState<"NEW" | "RENEWAL" | "CUSTOM">("NEW");
     const [paymentAmount, setPaymentAmount] = useState("3776");
@@ -1501,6 +1516,7 @@ export default function AdminDashboard() {
                                                     onDeleteMember={deleteMember}
                                                     onOpenPaymentLink={openPaymentLinkModal}
                                                     onSetRequestingProofId={setRequestingProofId}
+                                                    onSelectMember={setSelectedMember}
                                                 />
                                             ))
                                         )}
@@ -2709,6 +2725,184 @@ export default function AdminDashboard() {
                             </Button>
                         </div>
                     </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* COMPLETE MEMBER DETAILS MODAL */}
+            <Dialog open={Boolean(selectedMember)} onOpenChange={(open) => { if (!open) setSelectedMember(null); }}>
+                <DialogContent className="bg-slate-900 border-slate-800 text-white max-w-2xl max-h-[85vh] overflow-y-auto">
+                    {selectedMember && (
+                        <>
+                            <DialogHeader>
+                                <DialogTitle className="text-xl text-amber-400 flex flex-wrap items-center gap-2 pr-6">
+                                    <span>{selectedMember.companyName}</span>
+                                    <Badge variant={(selectedMember.status === "PENDING" || selectedMember.status === "PROFILE_PENDING") ? "outline" : selectedMember.status === "APPROVED" || selectedMember.status === "ACTIVE" ? "default" : "destructive"}>
+                                        {selectedMember.status}
+                                    </Badge>
+                                </DialogTitle>
+                                <div className="text-xs text-slate-400 flex flex-wrap gap-3 pt-1">
+                                    {selectedMember.membershipId && (
+                                        <span className="font-mono text-amber-300">ID: {selectedMember.membershipId}</span>
+                                    )}
+                                    <span>Type: {selectedMember.memberType} ({selectedMember.companyType})</span>
+                                    <span>Joined: {new Date(selectedMember.joinedAt).toLocaleDateString("en-IN")}</span>
+                                    {selectedMember.validUntil && (
+                                        <span>Valid Until: {new Date(selectedMember.validUntil).toLocaleDateString("en-IN")}</span>
+                                    )}
+                                </div>
+                            </DialogHeader>
+
+                            <div className="space-y-4 mt-3 text-sm">
+                                {/* Contact & Address */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-950/60 border border-slate-800 rounded-lg p-3">
+                                    <div>
+                                        <div className="text-xs text-slate-400">Primary Mobile</div>
+                                        <div className="font-medium text-slate-200">{selectedMember.primaryMobile || "—"}</div>
+                                    </div>
+                                    <div>
+                                        <div className="text-xs text-slate-400">Primary Email</div>
+                                        <div className="font-medium text-slate-200 break-all">{selectedMember.primaryEmail || "—"}</div>
+                                    </div>
+                                    <div>
+                                        <div className="text-xs text-slate-400">GST Number</div>
+                                        <div className="font-mono text-slate-200">{selectedMember.gstNumber || "—"}</div>
+                                    </div>
+                                    <div>
+                                        <div className="text-xs text-slate-400">District / Unit</div>
+                                        <div className="text-slate-200">
+                                            {selectedMember.district || "—"}
+                                            {selectedMember.unit ? ` / ${selectedMember.unit}` : ""}
+                                        </div>
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                        <div className="text-xs text-slate-400">Address</div>
+                                        <div className="text-slate-200">
+                                            {[
+                                                selectedMember.addressBuilding,
+                                                selectedMember.addressArea,
+                                                selectedMember.district,
+                                                selectedMember.pincode,
+                                            ].filter(Boolean).join(", ") || "—"}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Approvals */}
+                                <div className="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
+                                    <div className="text-xs font-semibold text-slate-400 uppercase mb-2">Committee Approvals</div>
+                                    <div className="flex flex-wrap gap-2">
+                                        <Badge variant={selectedMember.approvalPresident ? "default" : "outline"} className={selectedMember.approvalPresident ? "bg-emerald-600" : "text-slate-400 border-slate-700"}>
+                                            President: {selectedMember.approvalPresident ? "Approved" : "Pending"}
+                                        </Badge>
+                                        <Badge variant={selectedMember.approvalSecretary ? "default" : "outline"} className={selectedMember.approvalSecretary ? "bg-emerald-600" : "text-slate-400 border-slate-700"}>
+                                            Secretary: {selectedMember.approvalSecretary ? "Approved" : "Pending"}
+                                        </Badge>
+                                        <Badge variant={selectedMember.approvalTreasurer ? "default" : "outline"} className={selectedMember.approvalTreasurer ? "bg-emerald-600" : "text-slate-400 border-slate-700"}>
+                                            Treasurer: {selectedMember.approvalTreasurer ? "Approved" : "Pending"}
+                                        </Badge>
+                                    </div>
+                                </div>
+
+                                {/* Partners / Proprietors */}
+                                <div className="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
+                                    <div className="text-xs font-semibold text-slate-400 uppercase mb-2">
+                                        Partners / Proprietors ({selectedMember.partners?.length || 0})
+                                    </div>
+                                    {selectedMember.partners && selectedMember.partners.length > 0 ? (
+                                        <div className="space-y-2">
+                                            {selectedMember.partners.map((partner, idx) => (
+                                                <div key={idx} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 last:border-0 pb-2 last:pb-0">
+                                                    <div>
+                                                        <div className="font-medium text-slate-200">{partner.name}</div>
+                                                        <div className="text-xs text-slate-400">
+                                                            {[partner.phone, partner.email].filter(Boolean).join(" • ") || "No contact info"}
+                                                        </div>
+                                                    </div>
+                                                    {partner.photoFile && (
+                                                        <Button size="sm" variant="outline" className="h-7 text-xs border-slate-700 text-slate-200" onClick={() => openBase64File(partner.photoFile!)}>
+                                                            View Photo
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <div className="text-xs text-slate-500">No partners recorded.</div>
+                                    )}
+                                </div>
+
+                                {/* Documents */}
+                                <div className="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
+                                    <div className="text-xs font-semibold text-slate-400 uppercase mb-2">Documents &amp; Photos</div>
+                                    <div className="flex flex-wrap gap-2">
+                                        {selectedMember.gstFile ? (
+                                            <Button size="sm" variant="outline" className="border-slate-700 text-slate-200" onClick={() => openBase64File(selectedMember.gstFile)}>
+                                                View GST Certificate
+                                            </Button>
+                                        ) : (
+                                            <span className="text-xs text-slate-500">No GST file</span>
+                                        )}
+                                        {(selectedMember.photoFile || selectedMember.profilePhoto) ? (
+                                            <Button size="sm" variant="outline" className="border-slate-700 text-slate-200" onClick={() => openBase64File((selectedMember.photoFile || selectedMember.profilePhoto)!)}>
+                                                View Profile Photo
+                                            </Button>
+                                        ) : (
+                                            <span className="text-xs text-slate-500">No profile photo</span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Payments */}
+                                <div className="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
+                                    <div className="text-xs font-semibold text-slate-400 uppercase mb-2">
+                                        Payment History ({selectedMember.payments?.length || 0})
+                                    </div>
+                                    {selectedMember.payments && selectedMember.payments.length > 0 ? (
+                                        <div className="space-y-2">
+                                            {selectedMember.payments.map((pay: any, idx: number) => {
+                                                let meta: { payerName?: string; payerPhone?: string; screenshotUrl?: string } = {};
+                                                if (pay.breakdown) {
+                                                    try { meta = JSON.parse(pay.breakdown) || {}; } catch { /* ignore */ }
+                                                }
+                                                return (
+                                                    <div key={pay.id || idx} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 last:border-0 pb-2 last:pb-0 text-xs">
+                                                        <div className="space-y-0.5">
+                                                            <div className="font-medium text-slate-200">
+                                                                ₹{Number(pay.amount || 0).toLocaleString("en-IN")} • {pay.status} {pay.year ? `(FY ${pay.year})` : ""}
+                                                            </div>
+                                                            <div className="text-slate-400 font-mono">
+                                                                {pay.transactionId ? `UTR/Ref: ${pay.transactionId}` : "No UTR"}
+                                                                {pay.receiptNumber ? ` • Receipt: ${pay.receiptNumber}` : ""}
+                                                            </div>
+                                                            {(meta.payerName || pay.paymentDate) && (
+                                                                <div className="text-slate-400">
+                                                                    {meta.payerName ? `Paid By: ${meta.payerName}${meta.payerPhone ? ` (${meta.payerPhone})` : ""}` : ""}
+                                                                    {pay.paymentDate ? `${meta.payerName ? " • " : ""}${new Date(pay.paymentDate).toLocaleDateString("en-IN")}` : ""}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        {meta.screenshotUrl && (
+                                                            <Button size="sm" variant="outline" className="h-7 text-xs border-emerald-600/60 text-emerald-300" onClick={() => openBase64File(meta.screenshotUrl!)}>
+                                                                View Screenshot
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    ) : (
+                                        <div className="text-xs text-slate-500">No payments recorded.</div>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="flex justify-end pt-2">
+                                <Button type="button" variant="outline" className="border-slate-700 text-slate-200" onClick={() => setSelectedMember(null)}>
+                                    Close
+                                </Button>
+                            </div>
+                        </>
+                    )}
                 </DialogContent>
             </Dialog>
         </div>
