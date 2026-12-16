@@ -32,6 +32,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PDFDownloadLink } from "@react-pdf/renderer";
 import { MemberIDCardDocument } from "@/components/IDCard";
 import { MembershipCertificate } from "@/components/Certificate";
+import { ReceiptDocument } from "@/components/Receipt";
+import { TaxInvoice } from "@/components/TaxInvoice";
 import { getFinancialYear } from "@/lib/financial-year";
 import { openBase64File } from "@/lib/utils";
 
@@ -2832,24 +2834,126 @@ export default function AdminDashboard() {
                                 </div>
 
                                 {/* Documents */}
-                                <div className="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
-                                    <div className="text-xs font-semibold text-slate-400 uppercase mb-2">Documents &amp; Photos</div>
+                                <div className="bg-slate-950/60 border border-slate-800 rounded-lg p-3 space-y-3">
+                                    <div className="text-xs font-semibold text-slate-400 uppercase">Documents &amp; Certificates</div>
                                     <div className="flex flex-wrap gap-2">
                                         {selectedMember.gstFile ? (
                                             <Button size="sm" variant="outline" className="border-slate-700 text-slate-200" onClick={() => openBase64File(selectedMember.gstFile)}>
-                                                View GST Certificate
+                                                📄 View GST Certificate
                                             </Button>
                                         ) : (
-                                            <span className="text-xs text-slate-500">No GST file</span>
+                                            <span className="text-xs text-slate-500">No GST Certificate uploaded</span>
                                         )}
                                         {(selectedMember.photoFile || selectedMember.profilePhoto) ? (
                                             <Button size="sm" variant="outline" className="border-slate-700 text-slate-200" onClick={() => openBase64File((selectedMember.photoFile || selectedMember.profilePhoto)!)}>
-                                                View Profile Photo
+                                                🖼️ View Profile Photo
                                             </Button>
                                         ) : (
                                             <span className="text-xs text-slate-500">No profile photo</span>
                                         )}
+                                        {selectedMember.status === "ACTIVE" && isMounted && (
+                                            <PDFDownloadLink
+                                                document={
+                                                    <MembershipCertificate
+                                                        memberName={selectedMember.companyName}
+                                                        membershipId={selectedMember.membershipId || ""}
+                                                        financialYear={financialYearLabel}
+                                                        presidentSignatureUrl={signatures.presidentSignatureUrl || undefined}
+                                                        secretarySignatureUrl={signatures.secretarySignatureUrl || undefined}
+                                                        treasurerSignatureUrl={signatures.treasurerSignatureUrl || undefined}
+                                                        officialSealUrl={signatures.officialSealUrl || undefined}
+                                                    />
+                                                }
+                                                fileName={`AKITDA_Certificate_${selectedMember.membershipId || selectedMember.companyName}.pdf`}
+                                                className="inline-flex items-center gap-1.5 rounded-md border border-blue-500/50 bg-blue-950/40 px-3 py-1.5 text-xs font-semibold text-blue-300 hover:bg-blue-900/50"
+                                            >
+                                                {({ loading }) => (loading ? "Generating Certificate..." : "📜 Download Member Certificate")}
+                                            </PDFDownloadLink>
+                                        )}
+                                        {(() => {
+                                            const paidPay = selectedMember.payments?.find(
+                                                (pm: any) => (pm.status === "PAID" || pm.status === "VERIFIED") && pm.receiptNumber
+                                            );
+                                            if (!paidPay || !isMounted) return null;
+                                            const payDateStr = new Date(paidPay.paymentDate || paidPay.createdAt).toLocaleDateString("en-IN", {
+                                                day: "2-digit",
+                                                month: "short",
+                                                year: "numeric",
+                                            });
+                                            const safeReceiptNo = String(paidPay.receiptNumber).replace(/\//g, "_");
+                                            return (
+                                                <>
+                                                    <PDFDownloadLink
+                                                        document={
+                                                            <ReceiptDocument
+                                                                receiptNumber={paidPay.receiptNumber}
+                                                                date={payDateStr}
+                                                                companyName={selectedMember.companyName}
+                                                                amount={paidPay.amount ?? (selectedMember.memberType === "NEW" ? 3776 : 1416)}
+                                                                treasurerSignatureUrl={signatures.treasurerSignatureUrl || undefined}
+                                                                officialSealUrl={signatures.officialSealUrl || undefined}
+                                                            />
+                                                        }
+                                                        fileName={`AKITDA_Receipt_${safeReceiptNo}.pdf`}
+                                                        className="inline-flex items-center gap-1.5 rounded-md border border-teal-500/50 bg-teal-950/40 px-3 py-1.5 text-xs font-semibold text-teal-300 hover:bg-teal-900/50"
+                                                    >
+                                                        {({ loading }) => (loading ? "Generating Receipt..." : "🧾 Download Payment Receipt")}
+                                                    </PDFDownloadLink>
+                                                    <PDFDownloadLink
+                                                        document={
+                                                            <TaxInvoice
+                                                                invoiceNo={paidPay.receiptNumber}
+                                                                date={payDateStr}
+                                                                customerName={selectedMember.companyName}
+                                                                customerGst={selectedMember.gstNumber || ""}
+                                                                customerAddress={[selectedMember.addressBuilding, selectedMember.addressArea, selectedMember.district].filter(Boolean).join(", ")}
+                                                                customerPhone={selectedMember.primaryMobile}
+                                                                items={selectedMember.memberType === "NEW" ? [
+                                                                    { name: "Admission Fee", hsn: "9995", qty: 1, rate: 2000, taxable: false },
+                                                                    { name: "Membership Fee", hsn: "9995", qty: 1, rate: 1200, taxable: true },
+                                                                ] : [
+                                                                    { name: "Membership Fee", hsn: "9995", qty: 1, rate: 1200, taxable: true },
+                                                                ]}
+                                                                treasurerSignatureUrl={signatures.treasurerSignatureUrl || undefined}
+                                                                officialSealUrl={signatures.officialSealUrl || undefined}
+                                                            />
+                                                        }
+                                                        fileName={`AKITDA_Invoice_${safeReceiptNo}.pdf`}
+                                                        className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/50 bg-emerald-950/40 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/50"
+                                                    >
+                                                        {({ loading }) => (loading ? "Generating Invoice..." : "📑 Download Tax Invoice")}
+                                                    </PDFDownloadLink>
+                                                </>
+                                            );
+                                        })()}
                                     </div>
+                                    {/* Inline GST Certificate & Profile Photo Preview when image */}
+                                    {(selectedMember.gstFile || selectedMember.photoFile || selectedMember.profilePhoto) && (
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                                            {selectedMember.gstFile && (/^data:image\//i.test(selectedMember.gstFile) || /\.(png|jpe?g|webp)$/i.test(selectedMember.gstFile)) && (
+                                                <div className="border border-slate-800 rounded-md p-2 bg-slate-900/60">
+                                                    <div className="text-[11px] text-slate-400 mb-1">GST Certificate Preview</div>
+                                                    <img
+                                                        src={selectedMember.gstFile}
+                                                        alt="GST Certificate"
+                                                        className="max-h-40 w-full object-contain rounded cursor-pointer bg-white/5"
+                                                        onClick={() => openBase64File(selectedMember.gstFile)}
+                                                    />
+                                                </div>
+                                            )}
+                                            {(selectedMember.photoFile || selectedMember.profilePhoto) && (
+                                                <div className="border border-slate-800 rounded-md p-2 bg-slate-900/60">
+                                                    <div className="text-[11px] text-slate-400 mb-1">Profile Photo</div>
+                                                    <img
+                                                        src={(selectedMember.photoFile || selectedMember.profilePhoto)!}
+                                                        alt="Profile Photo"
+                                                        className="max-h-40 w-full object-contain rounded cursor-pointer bg-white/5"
+                                                        onClick={() => openBase64File((selectedMember.photoFile || selectedMember.profilePhoto)!)}
+                                                    />
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
 
                                 {/* Payments */}
