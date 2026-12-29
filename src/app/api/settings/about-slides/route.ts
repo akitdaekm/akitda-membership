@@ -20,12 +20,6 @@ export async function POST(request: Request) {
         if (!admin) {
             return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
         }
-        if (admin.role !== "SUPER_ADMIN") {
-            return NextResponse.json(
-                { message: "Only Super Admin can update homepage slideshow photos." },
-                { status: 403 }
-            );
-        }
 
         const formData = await request.formData();
         const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
@@ -76,12 +70,6 @@ export async function PUT(request: Request) {
         const admin = await getAuthedAdmin(request);
         if (!admin) {
             return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-        }
-        if (admin.role !== "SUPER_ADMIN") {
-            return NextResponse.json(
-                { message: "Only Super Admin can update homepage slideshow photos." },
-                { status: 403 }
-            );
         }
 
         const body = await request.json();

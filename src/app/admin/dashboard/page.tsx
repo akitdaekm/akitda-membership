@@ -1456,14 +1456,12 @@ export default function AdminDashboard() {
                                     Gallery
                                 </TabsTrigger>
                             )}
-                            {currentAdmin?.role === "SUPER_ADMIN" && (
-                                <TabsTrigger
-                                    value="settings"
-                                    className="px-6 py-2.5 rounded-lg data-[state=active]:bg-red-900/50 data-[state=active]:text-red-400 data-[state=active]:shadow-lg font-medium text-red-500/70 hover:text-red-400"
-                                >
-                                    Settings & Data
-                                </TabsTrigger>
-                            )}
+                            <TabsTrigger
+                                value="settings"
+                                className="px-6 py-2.5 rounded-lg data-[state=active]:bg-red-900/50 data-[state=active]:text-red-400 data-[state=active]:shadow-lg font-medium text-red-500/70 hover:text-red-400"
+                            >
+                                {currentAdmin?.role === "SUPER_ADMIN" ? "Settings & Data" : "Settings"}
+                            </TabsTrigger>
                         </TabsList>
                     </div>
 
@@ -2002,13 +2000,244 @@ export default function AdminDashboard() {
                     </TabsContent>
 
                     {/* --- SETTINGS TAB --- */}
-                    {currentAdmin?.role === "SUPER_ADMIN" && (
-                        <TabsContent value="settings" className="space-y-4">
-                            <div className="flex justify-between items-center mb-4">
-                                <h2 className="text-xl font-bold text-slate-200">System Settings & Data Management</h2>
-                            </div>
+                    <TabsContent value="settings" className="space-y-4">
+                        <div className="flex justify-between items-center mb-4">
+                            <h2 className="text-xl font-bold text-slate-200">
+                                {currentAdmin?.role === "SUPER_ADMIN" ? "System Settings & Data Management" : "Homepage & Display Settings"}
+                            </h2>
+                        </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {/* Homepage Orange Section Photos (About Slideshow) */}
+                            <Card className="col-span-full border-orange-500/30 bg-slate-900 shadow-xl">
+                                <CardHeader className="border-b border-slate-800 bg-orange-950/20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                    <div>
+                                        <CardTitle className="text-orange-400 flex items-center gap-2">
+                                            <ImageIcon className="h-5 w-5" /> Homepage Orange Section Photos (About Slideshow)
+                                        </CardTitle>
+                                        <p className="text-sm text-slate-400 mt-1">
+                                            Upload, reorder, or remove the photos shown in the orange About Us slideshow on the homepage.
+                                        </p>
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={savingAboutSlides}
+                                        className="border-slate-700 text-slate-300 hover:bg-slate-800 shrink-0"
+                                        onClick={async () => {
+                                            if (!confirm("Restore the default 3 homepage photos?")) return;
+                                            setSavingAboutSlides(true);
+                                            try {
+                                                const res = await fetch("/api/settings/about-slides", {
+                                                    method: "PUT",
+                                                    headers: { "Content-Type": "application/json" },
+                                                    body: JSON.stringify({ reset: true }),
+                                                });
+                                                const data = await res.json();
+                                                if (res.ok && Array.isArray(data.slides)) {
+                                                    setAboutSlides(data.slides);
+                                                }
+                                                alert(data.message || "Restored default photos");
+                                            } catch {
+                                                alert("Failed to restore default photos");
+                                            } finally {
+                                                setSavingAboutSlides(false);
+                                            }
+                                        }}
+                                    >
+                                        <RotateCcw className="h-4 w-4 mr-1.5" /> Restore Defaults
+                                    </Button>
+                                </CardHeader>
+                                <CardContent className="p-6 space-y-6">
+                                    {/* Existing Slides */}
+                                    {aboutSlides.length === 0 ? (
+                                        <p className="text-sm text-slate-400 italic">No photos configured yet.</p>
+                                    ) : (
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                            {aboutSlides.map((slide, idx) => (
+                                                <div
+                                                    key={slide.id}
+                                                    className="rounded-xl border border-slate-800 bg-slate-950 overflow-hidden flex flex-col"
+                                                >
+                                                    <div className="relative h-40 w-full bg-slate-900">
+                                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                        <img
+                                                            src={slide.src}
+                                                            alt={slide.alt || "Homepage slide"}
+                                                            className="h-full w-full object-cover"
+                                                        />
+                                                        <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/70 text-white text-xs font-semibold">
+                                                            #{idx + 1}
+                                                        </span>
+                                                    </div>
+                                                    <div className="p-3 flex-1 flex flex-col justify-between gap-3">
+                                                        <p className="text-xs text-slate-300 line-clamp-2">
+                                                            {slide.caption || <span className="text-slate-500 italic">No caption</span>}
+                                                        </p>
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <div className="flex items-center gap-1">
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    disabled={savingAboutSlides || idx === 0}
+                                                                    className="h-8 px-2 border-slate-700 text-slate-300 hover:bg-slate-800"
+                                                                    onClick={async () => {
+                                                                        const next = [...aboutSlides];
+                                                                        [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                                                                        setSavingAboutSlides(true);
+                                                                        try {
+                                                                            const res = await fetch("/api/settings/about-slides", {
+                                                                                method: "PUT",
+                                                                                headers: { "Content-Type": "application/json" },
+                                                                                body: JSON.stringify({ slides: next }),
+                                                                            });
+                                                                            const data = await res.json();
+                                                                            if (res.ok && Array.isArray(data.slides)) setAboutSlides(data.slides);
+                                                                        } finally {
+                                                                            setSavingAboutSlides(false);
+                                                                        }
+                                                                    }}
+                                                                >
+                                                                    <ArrowLeft className="h-3.5 w-3.5" />
+                                                                </Button>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    disabled={savingAboutSlides || idx === aboutSlides.length - 1}
+                                                                    className="h-8 px-2 border-slate-700 text-slate-300 hover:bg-slate-800"
+                                                                    onClick={async () => {
+                                                                        const next = [...aboutSlides];
+                                                                        [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                                                                        setSavingAboutSlides(true);
+                                                                        try {
+                                                                            const res = await fetch("/api/settings/about-slides", {
+                                                                                method: "PUT",
+                                                                                headers: { "Content-Type": "application/json" },
+                                                                                body: JSON.stringify({ slides: next }),
+                                                                            });
+                                                                            const data = await res.json();
+                                                                            if (res.ok && Array.isArray(data.slides)) setAboutSlides(data.slides);
+                                                                        } finally {
+                                                                            setSavingAboutSlides(false);
+                                                                        }
+                                                                    }}
+                                                                >
+                                                                    <ArrowRight className="h-3.5 w-3.5" />
+                                                                </Button>
+                                                            </div>
+                                                            <Button
+                                                                type="button"
+                                                                variant="destructive"
+                                                                size="sm"
+                                                                disabled={savingAboutSlides || aboutSlides.length <= 1}
+                                                                className="h-8 px-2.5 bg-red-600/80 hover:bg-red-600 text-white"
+                                                                onClick={async () => {
+                                                                    if (!confirm("Remove this photo from the homepage slideshow?")) return;
+                                                                    setSavingAboutSlides(true);
+                                                                    try {
+                                                                        const res = await fetch(`/api/settings/about-slides?id=${encodeURIComponent(slide.id)}`, {
+                                                                            method: "DELETE",
+                                                                        });
+                                                                        const data = await res.json();
+                                                                        if (res.ok && Array.isArray(data.slides)) {
+                                                                            setAboutSlides(data.slides);
+                                                                        } else {
+                                                                            alert(data.message || "Could not remove photo");
+                                                                        }
+                                                                    } catch {
+                                                                        alert("Failed to remove photo");
+                                                                    } finally {
+                                                                        setSavingAboutSlides(false);
+                                                                    }
+                                                                }}
+                                                            >
+                                                                <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
+                                                            </Button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {/* Add New Photos Form */}
+                                    <form
+                                        className="pt-4 border-t border-slate-800 space-y-4"
+                                        onSubmit={async (e) => {
+                                            e.preventDefault();
+                                            if (!aboutSlideFiles || aboutSlideFiles.length === 0) {
+                                                alert("Please select at least one photo to upload.");
+                                                return;
+                                            }
+                                            setSavingAboutSlides(true);
+                                            try {
+                                                const fd = new FormData();
+                                                Array.from(aboutSlideFiles).forEach((f) => fd.append("files", f));
+                                                if (aboutSlideCaption.trim()) {
+                                                    fd.append("caption", aboutSlideCaption.trim());
+                                                }
+                                                const res = await fetch("/api/settings/about-slides", {
+                                                    method: "POST",
+                                                    body: fd,
+                                                });
+                                                const data = await res.json();
+                                                if (res.ok && Array.isArray(data.slides)) {
+                                                    setAboutSlides(data.slides);
+                                                    setAboutSlideCaption("");
+                                                    setAboutSlideFiles(null);
+                                                    (e.target as HTMLFormElement).reset();
+                                                    alert(data.message || "Photo(s) added!");
+                                                } else {
+                                                    alert(data.message || "Failed to upload photo(s)");
+                                                }
+                                            } catch {
+                                                alert("Failed to upload photo(s)");
+                                            } finally {
+                                                setSavingAboutSlides(false);
+                                            }
+                                        }}
+                                    >
+                                        <h4 className="text-sm font-semibold text-white">Add New Photo(s)</h4>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <div className="space-y-1.5">
+                                                <Label className="text-slate-300 text-xs">Select Image(s) (JPG, PNG, WEBP)</Label>
+                                                <Input
+                                                    type="file"
+                                                    accept="image/*"
+                                                    multiple
+                                                    required
+                                                    onChange={(e) => setAboutSlideFiles(e.target.files)}
+                                                    className="bg-slate-950 border-slate-700 text-slate-200 file:text-slate-200"
+                                                />
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <Label className="text-slate-300 text-xs">Caption (optional, shown on photo)</Label>
+                                                <Input
+                                                    type="text"
+                                                    placeholder="e.g. 20th Annual General Body & Exhibition"
+                                                    value={aboutSlideCaption}
+                                                    onChange={(e) => setAboutSlideCaption(e.target.value)}
+                                                    className="bg-slate-950 border-slate-700 text-slate-200"
+                                                />
+                                            </div>
+                                        </div>
+                                        <Button
+                                            type="submit"
+                                            disabled={savingAboutSlides}
+                                            className="bg-orange-600 hover:bg-orange-700 text-white"
+                                        >
+                                            <Upload className="h-4 w-4 mr-2" />
+                                            {savingAboutSlides ? "Uploading..." : "Upload & Add to Homepage"}
+                                        </Button>
+                                    </form>
+                                </CardContent>
+                            </Card>
+
+                            {currentAdmin?.role === "SUPER_ADMIN" && (
+                            <>
                                 {/* Certificate Signatures Card */}
                                 <Card className="col-span-full border-blue-900/50 bg-slate-900/80 shadow-xl">
                                     <CardHeader className="border-b border-slate-800 bg-slate-900/50">
@@ -2565,233 +2794,6 @@ export default function AdminDashboard() {
                                     </CardContent>
                                 </Card>
 
-                                <Card className="border-orange-500/30 bg-slate-900 shadow-xl">
-                                    <CardHeader className="border-b border-slate-800 bg-orange-950/20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                                        <div>
-                                            <CardTitle className="text-orange-400 flex items-center gap-2">
-                                                <ImageIcon className="h-5 w-5" /> Homepage Orange Section Photos (About Slideshow)
-                                            </CardTitle>
-                                            <p className="text-sm text-slate-400 mt-1">
-                                                Upload, reorder, or remove the photos shown in the orange About Us slideshow on the homepage.
-                                            </p>
-                                        </div>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            disabled={savingAboutSlides}
-                                            className="border-slate-700 text-slate-300 hover:bg-slate-800 shrink-0"
-                                            onClick={async () => {
-                                                if (!confirm("Restore the default 3 homepage photos?")) return;
-                                                setSavingAboutSlides(true);
-                                                try {
-                                                    const res = await fetch("/api/settings/about-slides", {
-                                                        method: "PUT",
-                                                        headers: { "Content-Type": "application/json" },
-                                                        body: JSON.stringify({ reset: true }),
-                                                    });
-                                                    const data = await res.json();
-                                                    if (res.ok && Array.isArray(data.slides)) {
-                                                        setAboutSlides(data.slides);
-                                                    }
-                                                    alert(data.message || "Restored default photos");
-                                                } catch {
-                                                    alert("Failed to restore default photos");
-                                                } finally {
-                                                    setSavingAboutSlides(false);
-                                                }
-                                            }}
-                                        >
-                                            <RotateCcw className="h-4 w-4 mr-1.5" /> Restore Defaults
-                                        </Button>
-                                    </CardHeader>
-                                    <CardContent className="p-6 space-y-6">
-                                        {/* Existing Slides */}
-                                        {aboutSlides.length === 0 ? (
-                                            <p className="text-sm text-slate-400 italic">No photos configured yet.</p>
-                                        ) : (
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                                {aboutSlides.map((slide, idx) => (
-                                                    <div
-                                                        key={slide.id}
-                                                        className="rounded-xl border border-slate-800 bg-slate-950 overflow-hidden flex flex-col"
-                                                    >
-                                                        <div className="relative h-40 w-full bg-slate-900">
-                                                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                            <img
-                                                                src={slide.src}
-                                                                alt={slide.alt || "Homepage slide"}
-                                                                className="h-full w-full object-cover"
-                                                            />
-                                                            <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/70 text-white text-xs font-semibold">
-                                                                #{idx + 1}
-                                                            </span>
-                                                        </div>
-                                                        <div className="p-3 flex-1 flex flex-col justify-between gap-3">
-                                                            <p className="text-xs text-slate-300 line-clamp-2">
-                                                                {slide.caption || <span className="text-slate-500 italic">No caption</span>}
-                                                            </p>
-                                                            <div className="flex items-center justify-between gap-2">
-                                                                <div className="flex items-center gap-1">
-                                                                    <Button
-                                                                        type="button"
-                                                                        variant="outline"
-                                                                        size="sm"
-                                                                        disabled={savingAboutSlides || idx === 0}
-                                                                        className="h-8 px-2 border-slate-700 text-slate-300 hover:bg-slate-800"
-                                                                        onClick={async () => {
-                                                                            const next = [...aboutSlides];
-                                                                            [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
-                                                                            setSavingAboutSlides(true);
-                                                                            try {
-                                                                                const res = await fetch("/api/settings/about-slides", {
-                                                                                    method: "PUT",
-                                                                                    headers: { "Content-Type": "application/json" },
-                                                                                    body: JSON.stringify({ slides: next }),
-                                                                                });
-                                                                                const data = await res.json();
-                                                                                if (res.ok && Array.isArray(data.slides)) setAboutSlides(data.slides);
-                                                                            } finally {
-                                                                                setSavingAboutSlides(false);
-                                                                            }
-                                                                        }}
-                                                                    >
-                                                                        <ArrowLeft className="h-3.5 w-3.5" />
-                                                                    </Button>
-                                                                    <Button
-                                                                        type="button"
-                                                                        variant="outline"
-                                                                        size="sm"
-                                                                        disabled={savingAboutSlides || idx === aboutSlides.length - 1}
-                                                                        className="h-8 px-2 border-slate-700 text-slate-300 hover:bg-slate-800"
-                                                                        onClick={async () => {
-                                                                            const next = [...aboutSlides];
-                                                                            [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
-                                                                            setSavingAboutSlides(true);
-                                                                            try {
-                                                                                const res = await fetch("/api/settings/about-slides", {
-                                                                                    method: "PUT",
-                                                                                    headers: { "Content-Type": "application/json" },
-                                                                                    body: JSON.stringify({ slides: next }),
-                                                                                });
-                                                                                const data = await res.json();
-                                                                                if (res.ok && Array.isArray(data.slides)) setAboutSlides(data.slides);
-                                                                            } finally {
-                                                                                setSavingAboutSlides(false);
-                                                                            }
-                                                                        }}
-                                                                    >
-                                                                        <ArrowRight className="h-3.5 w-3.5" />
-                                                                    </Button>
-                                                                </div>
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="destructive"
-                                                                    size="sm"
-                                                                    disabled={savingAboutSlides || aboutSlides.length <= 1}
-                                                                    className="h-8 px-2.5 bg-red-600/80 hover:bg-red-600 text-white"
-                                                                    onClick={async () => {
-                                                                        if (!confirm("Remove this photo from the homepage slideshow?")) return;
-                                                                        setSavingAboutSlides(true);
-                                                                        try {
-                                                                            const res = await fetch(`/api/settings/about-slides?id=${encodeURIComponent(slide.id)}`, {
-                                                                                method: "DELETE",
-                                                                            });
-                                                                            const data = await res.json();
-                                                                            if (res.ok && Array.isArray(data.slides)) {
-                                                                                setAboutSlides(data.slides);
-                                                                            } else {
-                                                                                alert(data.message || "Could not remove photo");
-                                                                            }
-                                                                        } catch {
-                                                                            alert("Failed to remove photo");
-                                                                        } finally {
-                                                                            setSavingAboutSlides(false);
-                                                                        }
-                                                                    }}
-                                                                >
-                                                                    <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
-                                                                </Button>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        )}
-
-                                        {/* Add New Photos Form */}
-                                        <form
-                                            className="pt-4 border-t border-slate-800 space-y-4"
-                                            onSubmit={async (e) => {
-                                                e.preventDefault();
-                                                if (!aboutSlideFiles || aboutSlideFiles.length === 0) {
-                                                    alert("Please select at least one photo to upload.");
-                                                    return;
-                                                }
-                                                setSavingAboutSlides(true);
-                                                try {
-                                                    const fd = new FormData();
-                                                    Array.from(aboutSlideFiles).forEach((f) => fd.append("files", f));
-                                                    if (aboutSlideCaption.trim()) {
-                                                        fd.append("caption", aboutSlideCaption.trim());
-                                                    }
-                                                    const res = await fetch("/api/settings/about-slides", {
-                                                        method: "POST",
-                                                        body: fd,
-                                                    });
-                                                    const data = await res.json();
-                                                    if (res.ok && Array.isArray(data.slides)) {
-                                                        setAboutSlides(data.slides);
-                                                        setAboutSlideCaption("");
-                                                        setAboutSlideFiles(null);
-                                                        (e.target as HTMLFormElement).reset();
-                                                        alert(data.message || "Photo(s) added!");
-                                                    } else {
-                                                        alert(data.message || "Failed to upload photo(s)");
-                                                    }
-                                                } catch {
-                                                    alert("Failed to upload photo(s)");
-                                                } finally {
-                                                    setSavingAboutSlides(false);
-                                                }
-                                            }}
-                                        >
-                                            <h4 className="text-sm font-semibold text-white">Add New Photo(s)</h4>
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                <div className="space-y-1.5">
-                                                    <Label className="text-slate-300 text-xs">Select Image(s) (JPG, PNG, WEBP)</Label>
-                                                    <Input
-                                                        type="file"
-                                                        accept="image/*"
-                                                        multiple
-                                                        required
-                                                        onChange={(e) => setAboutSlideFiles(e.target.files)}
-                                                        className="bg-slate-950 border-slate-700 text-slate-200 file:text-slate-200"
-                                                    />
-                                                </div>
-                                                <div className="space-y-1.5">
-                                                    <Label className="text-slate-300 text-xs">Caption (optional, shown on photo)</Label>
-                                                    <Input
-                                                        type="text"
-                                                        placeholder="e.g. 20th Annual General Body & Exhibition"
-                                                        value={aboutSlideCaption}
-                                                        onChange={(e) => setAboutSlideCaption(e.target.value)}
-                                                        className="bg-slate-950 border-slate-700 text-slate-200"
-                                                    />
-                                                </div>
-                                            </div>
-                                            <Button
-                                                type="submit"
-                                                disabled={savingAboutSlides}
-                                                className="bg-orange-600 hover:bg-orange-700 text-white"
-                                            >
-                                                <Upload className="h-4 w-4 mr-2" />
-                                                {savingAboutSlides ? "Uploading..." : "Upload & Add to Homepage"}
-                                            </Button>
-                                        </form>
-                                    </CardContent>
-                                </Card>
-
                                 <Card className="border-red-900/50 bg-red-950/20 shadow-xl">
 
                                     <CardHeader className="border-b border-red-900/50 bg-red-900/10">
@@ -2853,9 +2855,10 @@ export default function AdminDashboard() {
                                         </div>
                                     </CardContent>
                                 </Card>
+                            </>
+                            )}
                             </div>
                         </TabsContent>
-                    )}
 
                     {/* --- ASHRAYA SCHEME TAB --- */}
                     <TabsContent value="ashraya" className="space-y-4">
