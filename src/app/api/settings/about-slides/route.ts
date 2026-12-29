@@ -6,6 +6,7 @@ import {
     AboutSlide,
     DEFAULT_ABOUT_SLIDES,
     getAboutSlides,
+    normalizeAboutSlideSrc,
     saveAboutSlides,
 } from "@/lib/about-slides";
 
@@ -40,7 +41,9 @@ export async function POST(request: Request) {
 
         for (let i = 0; i < files.length; i++) {
             const file = files[i];
-            const url = await saveUploadedFile(file, "uploads/about", "about");
+            const url = normalizeAboutSlideSrc(
+                await saveUploadedFile(file, "uploads/about", "about")
+            );
             newSlides.push({
                 id: `about-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`,
                 src: url,

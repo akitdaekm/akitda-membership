@@ -30,6 +30,13 @@ export const DEFAULT_ABOUT_SLIDES: AboutSlide[] = [
     },
 ];
 
+export function normalizeAboutSlideSrc(src: string): string {
+    if (src.startsWith("/uploads/about/")) {
+        return `/api${src}`;
+    }
+    return src;
+}
+
 export async function getAboutSlides(): Promise<AboutSlide[]> {
     try {
         const setting = await prisma.setting.findUnique({
@@ -40,7 +47,10 @@ export async function getAboutSlides(): Promise<AboutSlide[]> {
         }
         const parsed = JSON.parse(setting.value);
         if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed;
+            return parsed.map((slide: AboutSlide) => ({
+                ...slide,
+                src: typeof slide.src === "string" ? normalizeAboutSlideSrc(slide.src) : slide.src,
+            }));
         }
         return DEFAULT_ABOUT_SLIDES;
     } catch (error) {
