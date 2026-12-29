@@ -56,8 +56,8 @@ export default async function Home() {
         <div className="container mx-auto px-4">
           <div className="grid md:grid-cols-2 gap-16 items-center">
             <div className="relative">
-              <div className="absolute -inset-4 bg-gradient-to-r from-orange-400 to-orange-300 rounded-2xl transform -rotate-2 opacity-50"></div>
-              <div className="relative h-[400px] w-full rounded-xl overflow-hidden shadow-2xl bg-white">
+              <div className="absolute -inset-4 bg-gradient-to-tr from-orange-950/40 via-amber-400/50 to-orange-300/60 rounded-2xl transform -rotate-2 blur-[1px]"></div>
+              <div className="relative h-[340px] sm:h-[400px] lg:h-[420px] w-full rounded-xl overflow-hidden shadow-[0_25px_60px_-15px_rgba(67,20,7,0.75)] ring-1 ring-orange-200/35 bg-[#1a0a02]">
                 <AboutSlideshow slides={aboutSlides} />
               </div>
             </div>

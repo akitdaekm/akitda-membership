@@ -11,22 +11,58 @@ export const ABOUT_SLIDES_SETTING_KEY = "about_slideshow_slides";
 
 export const DEFAULT_ABOUT_SLIDES: AboutSlide[] = [
     {
-        id: "default-about-1",
-        src: "/about/event-1.jpg",
-        alt: "AKITDA Ernakulam office bearers lighting the lamp at the Annual General Body",
-        caption: "19th Annual General Body & Exhibition",
+        id: "agm20-1",
+        src: "/about/agm20-1.jpg",
+        alt: "Registration Desk at AKITDA 20th Annual General Body & IT Exhibition",
+        caption: "20th Annual General Body & IT Exhibition",
     },
     {
-        id: "default-about-2",
-        src: "/about/event-2.jpg",
-        alt: "19th Annual General Body & Exhibition hall with members and stage",
-        caption: "19th Annual General Body & Exhibition",
+        id: "agm20-2",
+        src: "/about/agm20-2.jpg",
+        alt: "Exhibition booths and members interacting at AKITDA 20th AGM & IT Expo",
+        caption: "20th Annual General Body & IT Exhibition",
     },
     {
-        id: "default-about-3",
-        src: "/about/event-3.jpg",
-        alt: "Members attending the AKITDA Annual General Body & Exhibition",
-        caption: "19th Annual General Body & Exhibition",
+        id: "agm20-3",
+        src: "/about/agm20-3.jpg",
+        alt: "AKITDA members and office bearers at the 20th Annual General Body",
+        caption: "20th Annual General Body & IT Exhibition",
+    },
+    {
+        id: "agm20-4",
+        src: "/about/agm20-4.jpg",
+        alt: "IT Exhibition stalls and visitors at Gokulam Park, Kochi",
+        caption: "20th Annual General Body & IT Exhibition",
+    },
+    {
+        id: "agm20-5",
+        src: "/about/agm20-5.jpg",
+        alt: "AKITDA members and guests gathered at the exhibition hall",
+        caption: "20th Annual General Body & IT Exhibition",
+    },
+    {
+        id: "agm20-6",
+        src: "/about/agm20-6.jpg",
+        alt: "Members seated for the 20th Annual General Body meeting",
+        caption: "20th Annual General Body & IT Exhibition",
+    },
+    {
+        id: "agm20-7",
+        src: "/about/agm20-7.jpg",
+        alt: "Full auditorium of IT dealers at AKITDA 20th Annual General Body",
+        caption: "20th Annual General Body & IT Exhibition",
+    },
+    {
+        id: "agm20-8",
+        src: "/about/agm20-8.jpg",
+        alt: "Honouring Kochi Mayor Adv. Minimol V K at AKITDA 20th Annual General Body",
+        caption: "20th Annual General Body & IT Exhibition",
+    },
+    {
+        id: "agm20-9",
+        src: "/about/agm20-9.jpg",
+        alt: "Memento presentation to sponsor on stage at AKITDA 20th AGM",
+        caption: "20th Annual General Body & IT Exhibition",
     },
 ];
 

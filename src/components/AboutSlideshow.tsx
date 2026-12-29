@@ -12,15 +12,19 @@ type MotionPreset = {
 const KEN_BURNS_PRESETS: MotionPreset[] = [
   {
     from: { scale: 1.0, x: "0%", y: "0%" },
-    to: { scale: 1.14, x: "-2%", y: "-2%" },
+    to: { scale: 1.12, x: "-1.5%", y: "-1.5%" },
   },
   {
-    from: { scale: 1.14, x: "2%", y: "1%" },
+    from: { scale: 1.12, x: "1.5%", y: "1%" },
     to: { scale: 1.0, x: "0%", y: "0%" },
   },
   {
-    from: { scale: 1.02, x: "2%", y: "0%" },
-    to: { scale: 1.14, x: "-2%", y: "1%" },
+    from: { scale: 1.02, x: "1.5%", y: "0%" },
+    to: { scale: 1.12, x: "-1.5%", y: "1%" },
+  },
+  {
+    from: { scale: 1.1, x: "-1.5%", y: "-1%" },
+    to: { scale: 1.01, x: "1%", y: "0.5%" },
   },
 ];
 
@@ -45,7 +49,7 @@ export function AboutSlideshow({ slides }: { slides?: AboutSlide[] }) {
   const currentCaption = effectiveSlides[safeActive]?.caption?.trim();
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-blue-950">
+    <div className="relative h-full w-full overflow-hidden bg-[#1a0a02]">
       {effectiveSlides.map((s, i) => {
         const isActive = i === safeActive;
         const motionPreset = KEN_BURNS_PRESETS[i % KEN_BURNS_PRESETS.length];
@@ -55,7 +59,7 @@ export function AboutSlideshow({ slides }: { slides?: AboutSlide[] }) {
             src={s.src}
             alt={s.alt || "AKITDA Ernakulam Event Photo"}
             loading={i === 0 ? "eager" : "lazy"}
-            className="absolute inset-0 h-full w-full object-cover will-change-transform"
+            className="absolute inset-0 h-full w-full object-cover object-[50%_25%] will-change-transform brightness-[0.97] contrast-[1.04] saturate-[1.06]"
             style={{ zIndex: isActive ? 2 : 1 }}
             initial={false}
             animate={
@@ -78,16 +82,17 @@ export function AboutSlideshow({ slides }: { slides?: AboutSlide[] }) {
         );
       })}
 
-      {/* Subtle cinematic overlay */}
-      <div className="pointer-events-none absolute inset-0 z-[3] bg-gradient-to-t from-black/55 via-black/0 to-black/10" />
+      {/* Warm cinematic color grade & vignette matching the orange section */}
+      <div className="pointer-events-none absolute inset-0 z-[3] bg-gradient-to-t from-[#180802]/80 via-orange-950/10 to-amber-500/10" />
+      <div className="pointer-events-none absolute inset-0 z-[3] shadow-[inset_0_0_60px_rgba(24,8,2,0.45)]" />
 
       {/* Caption + indicators */}
       <div className="absolute inset-x-0 bottom-0 z-[4] flex items-end justify-between gap-4 p-4 md:p-5">
-        <p className="text-sm md:text-base font-semibold text-white drop-shadow">
+        <p className="text-sm md:text-base font-semibold text-orange-50 drop-shadow-md">
           {currentCaption || ""}
         </p>
         {effectiveSlides.length > 1 && (
-          <div className="flex gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {effectiveSlides.map((s, i) => (
               <button
                 key={s.id || s.src}
@@ -95,7 +100,9 @@ export function AboutSlideshow({ slides }: { slides?: AboutSlide[] }) {
                 aria-label={`Show photo ${i + 1}`}
                 onClick={() => setActive(i)}
                 className={`h-1.5 rounded-full transition-all duration-500 ${
-                  i === safeActive ? "w-6 bg-white" : "w-1.5 bg-white/50 hover:bg-white/80"
+                  i === safeActive
+                    ? "w-6 bg-orange-300 shadow-[0_0_8px_rgba(253,186,116,0.8)]"
+                    : "w-1.5 bg-white/45 hover:bg-orange-200/80"
                 }`}
               />
             ))}
