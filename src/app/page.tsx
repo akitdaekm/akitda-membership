@@ -10,12 +10,14 @@ import { ArrowRight, ShieldCheck, Users, HandHeart, Calendar, CheckCircle2 } fro
 import { Card, CardContent } from "@/components/ui/card";
 import { prisma } from "@/lib/prisma";
 import { getPrograms, DEFAULT_PROGRAMS, ProgramItem } from "@/lib/programs";
+import { getAboutSlides, DEFAULT_ABOUT_SLIDES, AboutSlide } from "@/lib/about-slides";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
   let officeBearers: any[] = [];
   let programs: ProgramItem[] = DEFAULT_PROGRAMS;
+  let aboutSlides: AboutSlide[] = DEFAULT_ABOUT_SLIDES;
   try {
     officeBearers = await prisma.officeBearer.findMany({
       orderBy: [
@@ -31,6 +33,12 @@ export default async function Home() {
     programs = await getPrograms();
   } catch (err) {
     console.error("Failed to load programs on home page:", err);
+  }
+
+  try {
+    aboutSlides = await getAboutSlides();
+  } catch (err) {
+    console.error("Failed to load about slides on home page:", err);
   }
 
   return (
@@ -50,7 +58,7 @@ export default async function Home() {
             <div className="relative">
               <div className="absolute -inset-4 bg-gradient-to-r from-orange-400 to-orange-300 rounded-2xl transform -rotate-2 opacity-50"></div>
               <div className="relative h-[400px] w-full rounded-xl overflow-hidden shadow-2xl bg-white">
-                <AboutSlideshow />
+                <AboutSlideshow slides={aboutSlides} />
               </div>
             </div>
             <div>
